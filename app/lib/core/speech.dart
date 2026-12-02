@@ -1,11 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:speech_to_text/speech_recognition_error.dart';
-import 'package:speech_to_text/speech_to_text.dart';
 
 import 'models.dart';
 
@@ -77,46 +74,3 @@ class Tts extends ChangeNotifier {
 }
 
 final ttsProvider = ChangeNotifierProvider<Tts>((ref) => Tts());
-
-/// Speech-to-text for voice replies (Apple's recognizer, en-US).
-class Stt {
-  final _speech = SpeechToText();
-  bool _ready = false;
-  void Function(String error)? _onError;
-
-  /// Returns false when the user denied mic/speech permission or recognition is unavailable.
-  Future<bool> ensureReady() async {
-    if (_ready) return true;
-    _ready = await _speech.initialize(
-      onError: (SpeechRecognitionError e) => _onError?.call(e.errorMsg),
-      finalTimeout: const Duration(milliseconds: 800),
-    );
-    return _ready;
-  }
-
-  Future<void> start({
-    required void Function(String text, bool isFinal) onText,
-    required void Function(double level) onLevel,
-    required void Function(String error) onError,
-  }) async {
-    _onError = onError;
-    await _speech.listen(
-      onResult: (r) => onText(r.recognizedWords, r.finalResult),
-      onSoundLevelChange: onLevel,
-      listenOptions: SpeechListenOptions(
-        localeId: 'en_US',
-        partialResults: true,
-        listenMode: ListenMode.dictation,
-        listenFor: const Duration(minutes: 2),
-        pauseFor: const Duration(seconds: 30),
-        autoPunctuation: true,
-        cancelOnError: true,
-      ),
-    );
-  }
-
-  Future<void> stop() => _speech.stop();
-  Future<void> cancel() => _speech.cancel();
-}
-
-final sttProvider = Provider<Stt>((ref) => Stt());

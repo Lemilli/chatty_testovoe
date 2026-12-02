@@ -235,15 +235,20 @@ class UserBubble extends StatelessWidget {
               ),
             )
           else if (message.status == SendStatus.sent)
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
               children: [
-                if (message.isVoice) ...[
-                  Icon(CupertinoIcons.mic, size: 13, color: c.text3),
-                  const SizedBox(width: 3),
-                  Text('Voice', style: T.footnote.copyWith(color: c.text3)),
-                  const SizedBox(width: 10),
-                ],
+                if (message.isVoice)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(CupertinoIcons.mic, size: 13, color: c.text3),
+                      const SizedBox(width: 3),
+                      Text('Voice', style: T.footnote.copyWith(color: c.text3)),
+                    ],
+                  ),
                 if (corr == null)
                   const SizedBox(height: 44)
                 else if (corr.isPerfect)

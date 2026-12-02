@@ -12,6 +12,7 @@ import '../../core/catalog.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/speech.dart';
+import '../../core/voice.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../shared/pickers.dart';
@@ -33,8 +34,11 @@ class ChatScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
-  late final ChatController _chat =
-      ChatController(ref.read(apiProvider), conversationId: widget.conversationId, topicId: widget.topicId);
+  late final ChatController _chat = ChatController(
+    ref.read(apiProvider),
+    conversationId: widget.conversationId,
+    topicId: widget.topicId,
+  );
   late final Tts _tts;
   final _text = TextEditingController();
   final _scroll = ScrollController();
@@ -105,7 +109,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void _insert(String text, {bool replace = false}) {
     final current = _text.text;
     final next = replace || current.trim().isEmpty ? text : '${current.trimRight()} $text';
-    _text.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: next.length));
+    _text.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
   }
 
   void _openExplain(Message m) {
@@ -120,7 +127,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _openHint(Hint hint) {
-    showChattySheet(context, maxHeightFactor: 0.75, builder: (_) => HintSheet(hint: hint, onInsert: _insert));
+    showChattySheet(
+      context,
+      maxHeightFactor: 0.75,
+      builder: (_) => HintSheet(hint: hint, onInsert: _insert),
+    );
   }
 
   Future<void> _openWord(Message m, String word) async {
@@ -130,7 +141,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       orElse: () => m.text,
     );
     setState(() => _lookup = (messageId: m.id, word: word));
-    await showChattySheet(context, maxHeightFactor: 0.8, builder: (_) => WordSheet(word: word, context: sentence.trim()));
+    await showChattySheet(
+      context,
+      maxHeightFactor: 0.8,
+      builder: (_) => WordSheet(word: word, context: sentence.trim()),
+    );
     if (mounted) setState(() => _lookup = null);
   }
 
@@ -139,7 +154,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       context: context,
       builder: (context) => CupertinoActionSheet(
         actions: [
-          CupertinoActionSheetAction(onPressed: () => Navigator.pop(context, 'level'), child: const Text('Change level')),
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(context, 'level'),
+            child: const Text('Change level'),
+          ),
           CupertinoActionSheetAction(
             isDestructiveAction: true,
             onPressed: () => Navigator.pop(context, 'delete'),
@@ -169,7 +187,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           content: const Text('The messages will be gone for good. Your streak and saved words stay.'),
           actions: [
             CupertinoDialogAction(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+            CupertinoDialogAction(
+              isDestructiveAction: true,
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete'),
+            ),
           ],
         ),
       );
@@ -196,10 +218,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         final avatarState = speaking
             ? AvatarState.speaking
             : (_chat.thinking || (_chat.loading && _chat.isNew))
-                ? AvatarState.thinking
-                : AvatarState.idle;
+            ? AvatarState.thinking
+            : AvatarState.idle;
         final lastTutor = _chat.lastTutor;
-        final canHint = !_chat.loading &&
+        final canHint =
+            !_chat.loading &&
             !_chat.thinking &&
             lastTutor?.hint != null &&
             _chat.messages.isNotEmpty &&
@@ -218,8 +241,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 child: Stack(
                   children: [
                     Positioned.fill(child: _body(c, tts, rate)),
-                    if (_chat.offline)
-                      Positioned(left: 16, right: 16, top: 10, child: _OfflineBanner()),
+                    if (_chat.offline) Positioned(left: 16, right: 16, top: 10, child: _OfflineBanner()),
                     if (_showJump)
                       Positioned(
                         right: 16,
@@ -272,7 +294,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final items = <(Key, Widget)>[];
     const hiSticker = Padding(
       padding: EdgeInsets.only(left: 24),
-      child: Align(alignment: Alignment.centerLeft, child: Sticker('hi', size: 140, semanticLabel: 'Chatty waves hello')),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Sticker('hi', size: 140, semanticLabel: 'Chatty waves hello'),
+      ),
     );
     final msgs = _chat.messages;
     DateTime? prev;
@@ -326,7 +351,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (msgs.length == 1 && !msgs.first.isUser && msgs.first.quickReplies.isNotEmpty && !_chat.thinking) {
       items.add((
         const ValueKey('quick-replies'),
-        QuickReplies(replies: msgs.first.quickReplies, onTap: (r) => _send(r, input: 'text')),
+        QuickReplies(
+          replies: msgs.first.quickReplies,
+          onTap: (r) => _send(r, input: 'text'),
+        ),
       ));
     }
     // While a new chat is being created, the same "hi" sticker waits above the dots
@@ -359,8 +387,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final label = d == today
         ? 'Today'
         : today.difference(d).inDays == 1
-            ? 'Yesterday'
-            : DateFormat('EEE, MMM d').format(t);
+        ? 'Yesterday'
+        : DateFormat('EEE, MMM d').format(t);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: DateSeparator(label: label, time: DateFormat('h:mm a').format(t)),
@@ -379,7 +407,9 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final topic = topicById(topicId);
-    final subtitle = isFree ? 'Free talk' : '${topic.title} · ${topic.subtitle[0].toLowerCase()}${topic.subtitle.substring(1)}';
+    final subtitle = isFree
+        ? 'Free talk'
+        : '${topic.title} · ${topic.subtitle[0].toLowerCase()}${topic.subtitle.substring(1)}';
     final status = switch (avatarState) {
       AvatarState.thinking => 'thinking…',
       AvatarState.speaking => 'speaking…',
@@ -389,7 +419,10 @@ class _Header extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
-          decoration: BoxDecoration(color: c.bar, border: Border(bottom: BorderSide(color: c.sep, width: 0.5))),
+          decoration: BoxDecoration(
+            color: c.bar,
+            border: Border(bottom: BorderSide(color: c.sep, width: 0.5)),
+          ),
           child: SafeArea(
             bottom: false,
             child: SizedBox(
@@ -401,7 +434,11 @@ class _Header extends StatelessWidget {
                     label: 'Back to Home',
                     child: GestureDetector(
                       onTap: () => Navigator.of(context).maybePop(),
-                      child: SizedBox(width: 44, height: 44, child: Icon(CupertinoIcons.chevron_back, color: c.accent, size: 26)),
+                      child: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Icon(CupertinoIcons.chevron_back, color: c.accent, size: 26),
+                      ),
                     ),
                   ),
                   ChattyAvatar(size: 40, state: avatarState),
@@ -473,10 +510,15 @@ class _OfflineBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text.rich(
-              TextSpan(children: [
-                TextSpan(text: 'You’re offline. ', style: TextStyle(fontWeight: FontWeight.w600, color: c.text)),
-                const TextSpan(text: 'Your message is saved — tap Retry when you’re back online.'),
-              ]),
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: 'You’re offline. ',
+                    style: TextStyle(fontWeight: FontWeight.w600, color: c.text),
+                  ),
+                  const TextSpan(text: 'Your message is saved — tap Retry when you’re back online.'),
+                ],
+              ),
               style: T.subhead.copyWith(color: c.text2),
             ),
           ),
@@ -513,29 +555,30 @@ class _Composer extends ConsumerStatefulWidget {
 }
 
 class _ComposerState extends ConsumerState<_Composer> {
-  late final Stt _stt;
-  bool _recording = false;
-  bool _finishing = false;
-  String _transcript = '';
-  int _seconds = 0;
-  Timer? _timer;
-  final List<double> _levels = List.filled(28, 0);
-  double _minLevel = double.infinity, _maxLevel = -double.infinity;
+  late final VoiceRecorder _rec;
 
   @override
   void initState() {
     super.initState();
-    _stt = ref.read(sttProvider);
-    widget.controller.addListener(_onText);
+    _rec = VoiceRecorder(
+      ref.read(speechInputProvider),
+      onTranscript: (t) {
+        HapticFeedback.lightImpact();
+        widget.onVoiceText(t);
+      },
+      onFailure: (f) {
+        if (mounted) showToast(context, voiceFailureMessage(f));
+      },
+    )..addListener(_onChange);
+    widget.controller.addListener(_onChange);
   }
 
-  void _onText() => setState(() {});
+  void _onChange() => setState(() {});
 
   @override
   void dispose() {
-    widget.controller.removeListener(_onText);
-    _timer?.cancel();
-    if (_recording) _stt.cancel();
+    widget.controller.removeListener(_onChange);
+    _rec.dispose();
     super.dispose();
   }
 
@@ -543,83 +586,8 @@ class _ComposerState extends ConsumerState<_Composer> {
     await ref.read(ttsProvider).stop();
     if (!mounted) return;
     FocusScope.of(context).unfocus();
-    final ok = await _stt.ensureReady();
-    if (!mounted) return;
-    if (!ok) {
-      showToast(context, 'Allow microphone and speech recognition for Chatty in iOS Settings to talk by voice.');
-      return;
-    }
     HapticFeedback.mediumImpact();
-    setState(() {
-      _recording = true;
-      _finishing = false;
-      _transcript = '';
-      _seconds = 0;
-      _levels.fillRange(0, _levels.length, 0);
-      _minLevel = double.infinity;
-      _maxLevel = -double.infinity;
-    });
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() => _seconds++);
-      if (_seconds >= 120) _done();
-    });
-    await _stt.start(
-      onText: (t, _) {
-        if (mounted && _recording) setState(() => _transcript = t);
-      },
-      onLevel: (l) {
-        if (!mounted || !_recording) return;
-        _minLevel = math.min(_minLevel, l);
-        _maxLevel = math.max(_maxLevel, l);
-        final span = _maxLevel - _minLevel;
-        final norm = span < 0.01 ? 0.0 : ((l - _minLevel) / span).clamp(0.0, 1.0);
-        setState(() {
-          _levels.removeAt(0);
-          _levels.add(norm);
-        });
-      },
-      onError: (e) {
-        if (!mounted || !_recording) return;
-        final silent = e.contains('no_match') || e.contains('speech_timeout');
-        if (silent && _transcript.trim().isNotEmpty) {
-          _done();
-          return;
-        }
-        _stop();
-        showToast(context, silent ? 'I didn’t catch that. Try again a little closer to the mic.' : 'Voice input stopped. Please try again.');
-      },
-    );
-  }
-
-  Future<void> _done() async {
-    if (!_recording || _finishing) return;
-    setState(() => _finishing = true);
-    _timer?.cancel();
-    await _stt.stop();
-    // Give the recognizer a moment to deliver its final result.
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    if (!mounted) return;
-    final text = _transcript.trim();
-    setState(() {
-      _recording = false;
-      _finishing = false;
-    });
-    HapticFeedback.lightImpact();
-    if (text.isEmpty) {
-      showToast(context, 'I didn’t catch that. Try again a little closer to the mic.');
-    } else {
-      widget.onVoiceText(text);
-    }
-  }
-
-  void _stop() {
-    _timer?.cancel();
-    _stt.cancel();
-    setState(() {
-      _recording = false;
-      _finishing = false;
-    });
+    await _rec.start();
   }
 
   @override
@@ -628,8 +596,14 @@ class _ComposerState extends ConsumerState<_Composer> {
     final hasText = widget.controller.text.trim().isNotEmpty;
     final bottom = MediaQuery.of(context).padding.bottom;
 
-    if (_recording) {
-      final mm = _seconds ~/ 60, ss = (_seconds % 60).toString().padLeft(2, '0');
+    if (_rec.isActive) {
+      final mm = _rec.seconds ~/ 60, ss = (_rec.seconds % 60).toString().padLeft(2, '0');
+      final phase = _rec.phase;
+      final status = switch (phase) {
+        RecordingPhase.starting => 'Turning on the microphone…',
+        RecordingPhase.finishing => 'Finishing…',
+        _ => 'Listening…',
+      };
       return Padding(
         padding: EdgeInsets.fromLTRB(16, 6, 16, math.max(bottom, 12)),
         child: Column(
@@ -644,15 +618,27 @@ class _ComposerState extends ConsumerState<_Composer> {
                 children: [
                   Row(
                     children: [
-                      Container(width: 8, height: 8, decoration: BoxDecoration(color: c.danger, shape: BoxShape.circle)),
+                      if (phase == RecordingPhase.listening)
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(color: c.danger, shape: BoxShape.circle),
+                        )
+                      else
+                        const CupertinoActivityIndicator(radius: 6),
                       const SizedBox(width: 6),
-                      Text('Listening…', style: T.footnote.copyWith(color: c.text2, fontWeight: FontWeight.w600)),
+                      Text(
+                        status,
+                        style: T.footnote.copyWith(color: c.text2, fontWeight: FontWeight.w600),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    _transcript.isEmpty ? 'Start speaking in English…' : _transcript,
-                    style: T.body.copyWith(color: _transcript.isEmpty ? c.text3 : c.text),
+                    _rec.transcript.isEmpty
+                        ? (phase == RecordingPhase.listening ? 'Start speaking in English…' : ' ')
+                        : _rec.transcript,
+                    style: T.body.copyWith(color: _rec.transcript.isEmpty ? c.text3 : c.text),
                   ),
                 ],
               ),
@@ -668,7 +654,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                     button: true,
                     label: 'Cancel recording',
                     child: GestureDetector(
-                      onTap: _stop,
+                      onTap: _rec.cancel,
                       child: Container(
                         width: 44,
                         height: 44,
@@ -680,29 +666,35 @@ class _ComposerState extends ConsumerState<_Composer> {
                   const SizedBox(width: 12),
                   Text('$mm:$ss', style: T.headline.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
                   const SizedBox(width: 12),
-                  Expanded(child: _Waveform(levels: _levels, color: c.accent)),
+                  Expanded(
+                    child: _Waveform(levels: _rec.levels, color: c.accent),
+                  ),
                   const SizedBox(width: 12),
                   Semantics(
                     button: true,
                     label: 'Done',
                     child: GestureDetector(
-                      onTap: _done,
-                      child: Container(
-                        height: 44,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(
-                          gradient: ChattyColors.gradient,
-                          borderRadius: BorderRadius.circular(22),
-                          boxShadow: c.glow,
-                        ),
-                        child: Row(
-                          children: [
-                            _finishing
-                                ? const CupertinoActivityIndicator(color: Colors.white, radius: 8)
-                                : const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Colors.white),
-                            const SizedBox(width: 6),
-                            Text('Done', style: T.headline.copyWith(color: Colors.white)),
-                          ],
+                      onTap: phase == RecordingPhase.listening ? _rec.done : null,
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 150),
+                        opacity: phase == RecordingPhase.starting ? 0.5 : 1,
+                        child: Container(
+                          height: 44,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            gradient: ChattyColors.gradient,
+                            borderRadius: BorderRadius.circular(22),
+                            boxShadow: c.glow,
+                          ),
+                          child: Row(
+                            children: [
+                              phase == RecordingPhase.finishing
+                                  ? const CupertinoActivityIndicator(color: Colors.white, radius: 8)
+                                  : const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Colors.white),
+                              const SizedBox(width: 6),
+                              Text('Done', style: T.headline.copyWith(color: Colors.white)),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -711,8 +703,11 @@ class _ComposerState extends ConsumerState<_Composer> {
               ),
             ),
             const SizedBox(height: 8),
-            Text('Your words go to the message field — edit before sending',
-                style: T.footnote.copyWith(color: c.text3), textAlign: TextAlign.center),
+            Text(
+              'Your words go to the message field — edit before sending',
+              style: T.footnote.copyWith(color: c.text3),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       );
@@ -758,13 +753,29 @@ class _ComposerState extends ConsumerState<_Composer> {
                       if (widget.fromVoice)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
-                          child: Row(
-                            children: [
-                              Icon(CupertinoIcons.mic, size: 12, color: c.accent),
-                              const SizedBox(width: 4),
-                              Text('From your voice', style: T.caption.copyWith(color: c.accent)),
-                              Text(' · edit if needed', style: T.caption.copyWith(color: c.text3, fontWeight: FontWeight.w400)),
-                            ],
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: Icon(CupertinoIcons.mic, size: 12, color: c.accent),
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: 'From your voice',
+                                  style: TextStyle(color: c.accent),
+                                ),
+                                TextSpan(
+                                  text: ' · edit if needed',
+                                  style: TextStyle(color: c.text3, fontWeight: FontWeight.w400),
+                                ),
+                              ],
+                            ),
+                            style: T.caption,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       TextField(
@@ -820,7 +831,11 @@ class _ComposerState extends ConsumerState<_Composer> {
                     child: Container(
                       width: 56,
                       height: 56,
-                      decoration: BoxDecoration(gradient: ChattyColors.gradient, shape: BoxShape.circle, boxShadow: c.glow),
+                      decoration: BoxDecoration(
+                        gradient: ChattyColors.gradient,
+                        shape: BoxShape.circle,
+                        boxShadow: c.glow,
+                      ),
                       child: const Icon(CupertinoIcons.mic_fill, color: Colors.white, size: 26),
                     ),
                   ),
@@ -840,20 +855,39 @@ class _Waveform extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 28,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          for (final l in levels)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 100),
-              width: 3,
-              height: 4 + 24 * l,
-              decoration: BoxDecoration(color: color.withValues(alpha: 0.35 + 0.65 * l), borderRadius: BorderRadius.circular(2)),
-            ),
-        ],
-      ),
+    // Show as many of the most recent levels as fit (a bar + gap = 6pt).
+    return LayoutBuilder(
+      builder: (context, box) {
+        final count = (box.maxWidth / 6).floor().clamp(0, levels.length);
+        final shown = levels.sublist(levels.length - count);
+        return SizedBox(
+          height: 28,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final l in shown)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 100),
+                  width: 3,
+                  height: 4 + 24 * l,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.35 + 0.65 * l),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
+
+String voiceFailureMessage(VoiceFailure f) => switch (f) {
+  VoiceFailure.permission =>
+    'Chatty needs the microphone and speech recognition. Turn them on in iOS Settings → Chatty.',
+  VoiceFailure.noSpeech => 'I didn’t catch that. Try again a little closer to the mic.',
+  VoiceFailure.busy => 'The microphone didn’t start. Tap the mic to try again.',
+  VoiceFailure.network => 'Speech recognition is unavailable right now. Check your connection or type instead.',
+  VoiceFailure.unavailable => 'Speech recognition isn’t available on this device. You can type instead.',
+};

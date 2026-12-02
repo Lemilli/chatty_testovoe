@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'api.dart';
+import 'appearance.dart';
 import 'models.dart';
 import 'providers.dart';
 import 'voice.dart';
@@ -254,6 +255,8 @@ abstract class S {
   String get profile;
   String get name;
   String get appLanguage;
+  String get appearance;
+  String appearanceName(Appearance a);
   String get learning;
   String get level;
   String get interests;
@@ -671,6 +674,14 @@ class _En extends S {
   String get name => 'Name';
   @override
   String get appLanguage => 'App language';
+  @override
+  String get appearance => 'Appearance';
+  @override
+  String appearanceName(Appearance a) => switch (a) {
+    Appearance.system => 'System',
+    Appearance.light => 'Light',
+    Appearance.dark => 'Dark',
+  };
   @override
   String get learning => 'Learning';
   @override
@@ -1132,6 +1143,14 @@ class _Ru extends S {
   String get name => 'Имя';
   @override
   String get appLanguage => 'Язык приложения';
+  @override
+  String get appearance => 'Оформление';
+  @override
+  String appearanceName(Appearance a) => switch (a) {
+    Appearance.system => 'Как в системе',
+    Appearance.light => 'Светлое',
+    Appearance.dark => 'Тёмное',
+  };
   @override
   String get learning => 'Обучение';
   @override

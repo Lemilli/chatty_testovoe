@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/appearance.dart';
 import '../../core/catalog.dart';
 import '../../core/l10n.dart';
 import '../../core/models.dart';
@@ -63,6 +64,7 @@ class SettingsScreen extends ConsumerWidget {
     final c = context.c;
     final l = context.s;
     final lang = ref.watch(appLangProvider);
+    final appearance = ref.watch(appearanceProvider);
     final s = user.settings;
     final interests = user.interests.map(l.topicTitle).toList();
     final interestsLabel = interests.isEmpty
@@ -101,6 +103,21 @@ class SettingsScreen extends ConsumerWidget {
                 onTap: () async {
                   final picked = await pickAppLanguage(context, selected: lang);
                   if (picked != null) ref.read(appLangProvider.notifier).set(picked);
+                },
+              ),
+              ListRow(
+                icon: CupertinoIcons.circle_lefthalf_fill,
+                title: l.appearance,
+                value: l.appearanceName(appearance),
+                chevron: true,
+                onTap: () async {
+                  final picked = await pickOne<Appearance>(
+                    context,
+                    title: l.appearance,
+                    options: [for (final a in Appearance.values) (a, l.appearanceName(a))],
+                    selected: appearance,
+                  );
+                  if (picked != null) ref.read(appearanceProvider.notifier).set(picked);
                 },
               ),
               ListRow(

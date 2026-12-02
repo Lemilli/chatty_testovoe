@@ -1,7 +1,10 @@
+import 'package:chatty/core/appearance.dart';
 import 'package:chatty/core/models.dart';
 import 'package:chatty/core/providers.dart';
 import 'package:chatty/features/chat/sheets.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -92,5 +95,34 @@ void main() {
     expect(find.textContaining('didn’t need to correct'), findsOneWidget);
     expect(find.textContaining('Send at least one message a day'), findsOneWidget);
     expect(find.byIcon(CupertinoIcons.flame_fill), findsWidgets);
+  });
+
+  testWidgets('Settings → Appearance switches the theme and remembers it; System follows the iPhone', (tester) async {
+    await _home(tester);
+    Brightness brightness() => Theme.of(tester.element(find.byType(Scaffold).first)).brightness;
+    expect(brightness(), Brightness.light, reason: 'the test device is in light mode and the default is System');
+
+    await tester.tap(find.text('Settings'));
+    await settle(tester, 8);
+    await tester.scrollUntilVisible(find.text('Appearance'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('System'), findsOneWidget);
+
+    await tester.tap(find.text('Appearance'));
+    await settle(tester, 6);
+    await tester.tap(find.text('Dark'));
+    await settle(tester, 8);
+    expect(brightness(), Brightness.dark);
+    expect(find.text('Dark'), findsOneWidget, reason: 'the row shows the choice');
+
+    final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold).first));
+    expect(container.read(prefsProvider).getString('appearance'), 'dark');
+    expect(container.read(appearanceProvider), Appearance.dark);
+
+    // Back to System: the device is light, so the app is light again.
+    await tester.tap(find.text('Appearance'));
+    await settle(tester, 6);
+    await tester.tap(find.text('System'));
+    await settle(tester, 8);
+    expect(brightness(), Brightness.light);
   });
 }

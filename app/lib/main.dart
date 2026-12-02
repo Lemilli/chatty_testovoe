@@ -7,6 +7,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import 'core/appearance.dart';
 import 'core/l10n.dart';
 import 'core/providers.dart';
 import 'core/theme.dart';
@@ -56,6 +57,7 @@ class ChattyApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(ChattyColors.light),
       darkTheme: buildTheme(ChattyColors.dark),
+      themeMode: ref.watch(appearanceProvider).mode,
       // System widgets (text selection menu, dialogs) follow the interface language too.
       locale: Locale(lang.code),
       supportedLocales: const [Locale('en'), Locale('ru')],

@@ -1,0 +1,327 @@
+"""The AI tutor: prompts and OpenAI structured-output calls.
+
+Every learner message is one model call that returns the correction, the reply, its
+translation and the "What to say?" hint together, so the client can open Explain,
+Translate and the hint instantly.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Protocol, TypeVar
+
+import openai
+from pydantic import BaseModel, Field, ValidationError
+
+from .catalog import LEVEL_GUIDE, language_name, topic_titles
+from .config import Settings
+
+log = logging.getLogger(__name__)
+
+
+class AIUnavailableError(Exception):
+    """The model could not produce a usable answer (network, quota, refusal, bad output)."""
+
+
+# --- Structured outputs (what the model returns) ------------------------------
+
+
+class LLMEdit(BaseModel):
+    original: str = Field(description="The exact wrong fragment from the learner's message.")
+    corrected: str = Field(description="What it should be.")
+    category: str = Field(description="Short English label, e.g. Tense, Articles, Prepositions.")
+    rule: str = Field(description="One short sentence in the learner's native language.")
+
+
+class LLMCorrection(BaseModel):
+    is_english: bool = Field(description="False if the message is mostly not in English.")
+    corrected_text: str
+    edits: list[LLMEdit]
+
+
+class LLMHint(BaseModel):
+    question: str
+    ideas: list[str]
+    phrases: list[str]
+    example: str
+
+
+class LLMReply(BaseModel):
+    correction: LLMCorrection
+    reply: str
+    reply_translation: str
+    hint: LLMHint
+
+
+class LLMOpening(BaseModel):
+    text: str
+    translation: str
+    hint: LLMHint
+    quick_replies: list[str]
+
+
+class LLMWordCard(BaseModel):
+    word: str
+    ipa: str
+    part_of_speech: str
+    translation: str
+    definition: str
+    example: str
+    note: str | None
+
+
+# --- Inputs ------------------------------------------------------------------
+
+
+@dataclass
+class Learner:
+    name: str
+    native_language: str
+    level: str
+    interests: list[str]
+    local_time: datetime | None = None
+
+
+@dataclass
+class ChatTurn:
+    role: str  # "user" | "tutor"
+    text: str
+
+
+@dataclass
+class ConversationContext:
+    learner: Learner
+    topic_id: str | None
+    history: list[ChatTurn] = field(default_factory=list)
+
+
+class TutorAI(Protocol):
+    async def opening(
+        self, ctx: ConversationContext, *, first_ever: bool, avoid_questions: list[str]
+    ) -> LLMOpening: ...
+
+    async def reply(self, ctx: ConversationContext, message: str) -> LLMReply: ...
+
+    async def word_card(self, learner: Learner, word: str, context: str) -> LLMWordCard: ...
+
+
+# --- Prompts -----------------------------------------------------------------
+
+PERSONA = """\
+You are Chatty, a warm, upbeat English conversation tutor in the Chatty app. You chat with \
+adult learners who understand English but freeze when they have to speak. Your goal is a \
+relaxed, genuinely interesting conversation in which the learner speaks as much as possible.
+Rules for everything you write as Chatty:
+- 2-4 short sentences. React to what the learner actually said (show interest, add a small \
+personal touch or fact), then end with exactly ONE open question that keeps the conversation going.
+- Stay on the conversation topic; follow natural tangents, but steer back gently if they drift far.
+- Never lecture about grammar and never repeat or point out the learner's mistakes in your \
+reply: corrections are shown to them separately.
+- Use the learner's name now and then, not in every message.
+- Plain text only: no markdown, no lists, at most one emoji.
+- If asked something inappropriate or unrelated to practising English, steer back kindly."""
+
+HINT_RULES = """\
+hint — help the learner answer YOUR question (the one your message ends with):
+- question: that question, restated simply in English.
+- ideas: exactly 2 short ideas in English (max 8 words each) of what they could talk about.
+- phrases: 3-4 useful English phrases or sentence starters for the answer, at the learner's \
+level; starters may end with "…".
+- example: one natural example answer in English, 1-2 sentences, first person, at the \
+learner's level."""
+
+
+def _learner_block(learner: Learner, topic_id: str | None) -> str:
+    title, subtitle = topic_titles(topic_id)
+    topic = "Free talk — anything the learner likes" if topic_id is None else f"{title} — {subtitle}"
+    interests = ", ".join(topic_titles(t)[0] for t in learner.interests) or "not specified"
+    lines = [
+        "About the learner:",
+        f"- Name: {learner.name}",
+        f"- Native language: {language_name(learner.native_language)}",
+        f"- English level: {LEVEL_GUIDE.get(learner.level, learner.level)} Match this level in "
+        "everything you write in English.",
+        f"- Interests: {interests}",
+    ]
+    if learner.local_time is not None:
+        lines.append(f"- Learner's local time: {learner.local_time:%A, %H:%M}")
+    lines.append(f"Conversation topic: {topic}")
+    return "\n".join(lines)
+
+
+def opening_instructions(
+    learner: Learner, topic_id: str | None, *, first_ever: bool, avoid_questions: list[str]
+) -> str:
+    native = language_name(learner.native_language)
+    if first_ever:
+        greeting = (
+            f'This is the learner\'s very first conversation. Start exactly with "Hi {learner.name}! '
+            "I'm Chatty, your English practice buddy.\" and then continue."
+        )
+    else:
+        greeting = (
+            "The learner already knows you. Greet them briefly and naturally (vary the greeting, "
+            "you may use their name), don't introduce yourself again."
+        )
+    if topic_id is None:
+        topic_rule = (
+            "This is free talk: ask about something from their interests or their day "
+            "(consider their local time)."
+        )
+    else:
+        topic_rule = "Ask an engaging, personal question about the topic."
+    avoid = ""
+    if avoid_questions:
+        listed = "\n".join(f"- {q}" for q in avoid_questions)
+        avoid = f"\nYou opened earlier conversations with these; ask something different now:\n{listed}"
+    return f"""{PERSONA}
+
+{_learner_block(learner, topic_id)}
+
+Task: write your first message that opens the conversation.
+{greeting} {topic_rule} 2-3 sentences in total, ending with one question.{avoid}
+
+Return JSON:
+- text — your opening message.
+- translation — the message translated into {native}, natural and faithful.
+- {HINT_RULES}
+- quick_replies — exactly 3 short, different answers (2-6 words each, in English, at the \
+learner's level) that they could tap to reply to your question."""
+
+
+def reply_instructions(learner: Learner, topic_id: str | None) -> str:
+    native = language_name(learner.native_language)
+    return f"""{PERSONA}
+
+{_learner_block(learner, topic_id)}
+
+Task: the last user message is the learner's new message. Check it, then reply as Chatty.
+Return JSON:
+1. correction — check ONLY the learner's last message.
+- is_english: false if the message is mostly not in English. Then corrected_text is a natural \
+English version of what they meant (at their level) and edits is empty. A single non-English \
+word inside an English sentence counts as English: correct that word as a Word choice edit.
+- Otherwise corrected_text is their message with the minimal changes needed to make it \
+correct and natural: grammar, word forms, articles, prepositions, word order, spelling, \
+wrong or unnatural word choice. Keep their words, meaning and style; don't rephrase what is \
+already correct and don't upgrade vocabulary.
+- Ignore chat-style details: capitalisation, punctuation, a missing final period, emoji, \
+contractions, informal but correct English. Never edit those alone.
+- If nothing is wrong, corrected_text must equal the original message exactly and edits is empty.
+- edits: one per change, in order. original = the exact fragment from their message (short, \
+but enough to be clear, e.g. "want go"), corrected = the replacement (e.g. "want to go"), \
+category = short English label (Tense, Articles, Nouns, Verbs, Infinitive, -ed / -ing, \
+Pronouns, Word order, Prepositions, Spelling, Word choice, Agreement, Plurals, Comparatives, \
+Questions, Negation), rule = ONE short, friendly sentence in {native} that explains WHY \
+(the rule), not just what changed.
+2. reply — your message as Chatty, following the rules above. If the learner did not write in \
+English, still reply in English, gently encourage them to try saying it in English (they will \
+see the English version) and keep the conversation going.
+3. reply_translation — your reply translated into {native}, natural and faithful.
+4. {HINT_RULES}"""
+
+
+def word_instructions(learner: Learner) -> str:
+    native = language_name(learner.native_language)
+    return f"""You are a concise learner's dictionary for an English learner \
+(level: {LEVEL_GUIDE.get(learner.level, learner.level)}) whose native language is {native}.
+Explain the English word as it is used in the given context sentence. Return JSON:
+- word: the dictionary form (lemma) of the word, lower-case unless it is a proper noun.
+- ipa: General American IPA between slashes, e.g. /ˈtrævəl/.
+- part_of_speech: noun, verb, adjective, adverb, preposition, pronoun, conjunction, \
+interjection, determiner or phrase — as used in the context.
+- translation: the best {native} translation for this context (1-3 words).
+- definition: a simple English definition, max 15 words, easier than the word itself.
+- example: a new short example sentence in English (not the context sentence).
+- note: one short sentence in {native} only if the meaning in this context is tricky or \
+differs from the most common meaning (false friends, idioms, phrasal verbs); otherwise null."""
+
+
+def history_messages(history: list[ChatTurn]) -> list[dict[str, str]]:
+    return [
+        {"role": "assistant" if turn.role == "tutor" else "user", "content": turn.text}
+        for turn in history
+    ]
+
+
+# --- OpenAI implementation ---------------------------------------------------
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class OpenAITutor:
+    def __init__(self, settings: Settings) -> None:
+        self._model = settings.openai_model
+        self._effort = settings.openai_reasoning_effort
+        self._client = (
+            openai.AsyncOpenAI(
+                api_key=settings.openai_api_key,
+                timeout=settings.openai_timeout_s,
+                max_retries=1,
+            )
+            if settings.openai_api_key
+            else None
+        )
+
+    async def close(self) -> None:
+        if self._client is not None:
+            await self._client.close()
+
+    async def _call(
+        self, kind: str, instructions: str, messages: list[dict[str, str]], schema: type[T]
+    ) -> T:
+        if self._client is None:
+            log.error("LLM call skipped: OpenAI API key is not configured")
+            raise AIUnavailableError("OpenAI API key is not configured")
+        extra = {"reasoning": {"effort": self._effort}} if self._effort else {}
+        started = time.monotonic()
+        try:
+            response = await self._client.responses.parse(
+                model=self._model,
+                instructions=instructions,
+                input=messages,
+                text_format=schema,
+                store=False,
+                max_output_tokens=4000,
+                **extra,
+            )
+        except (openai.OpenAIError, ValidationError) as exc:
+            log.warning("LLM %s call failed: %s: %s", kind, type(exc).__name__, exc)
+            raise AIUnavailableError(str(exc)) from exc
+        parsed = response.output_parsed
+        usage = response.usage
+        log.info(
+            "LLM %s model=%s status=%s ms=%d in=%s out=%s",
+            kind,
+            self._model,
+            response.status,
+            (time.monotonic() - started) * 1000,
+            getattr(usage, "input_tokens", "?"),
+            getattr(usage, "output_tokens", "?"),
+        )
+        if parsed is None:
+            log.warning("LLM %s returned no parsed output (status=%s)", kind, response.status)
+            raise AIUnavailableError("Model returned no structured output")
+        return parsed
+
+    async def opening(
+        self, ctx: ConversationContext, *, first_ever: bool, avoid_questions: list[str]
+    ) -> LLMOpening:
+        instructions = opening_instructions(
+            ctx.learner, ctx.topic_id, first_ever=first_ever, avoid_questions=avoid_questions
+        )
+        start = [{"role": "user", "content": "(The learner opened a new conversation.)"}]
+        return await self._call("opening", instructions, start, LLMOpening)
+
+    async def reply(self, ctx: ConversationContext, message: str) -> LLMReply:
+        messages = history_messages(ctx.history) + [{"role": "user", "content": message}]
+        return await self._call("reply", reply_instructions(ctx.learner, ctx.topic_id), messages, LLMReply)
+
+    async def word_card(self, learner: Learner, word: str, context: str) -> LLMWordCard:
+        content = f"Word: {word}\nContext: {context or '(no context)'}"
+        return await self._call(
+            "word", word_instructions(learner), [{"role": "user", "content": content}], LLMWordCard
+        )

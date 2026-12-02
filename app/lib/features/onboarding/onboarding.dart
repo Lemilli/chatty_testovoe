@@ -103,7 +103,7 @@ class WelcomeScreen extends ConsumerWidget {
                       child: CupertinoSlidingSegmentedControl<AppLang>(
                         groupValue: lang,
                         backgroundColor: c.fill,
-                        thumbColor: c.surface,
+                        thumbColor: c.segmentThumb,
                         padding: const EdgeInsets.all(2),
                         children: {
                           for (final l in AppLang.values)

@@ -39,6 +39,10 @@ class ChattyColors extends ThemeExtension<ChattyColors> {
   final Color bar, scrim;
   final bool isDark;
 
+  /// The selected segment of a segmented control. In dark mode `surface` is darker than the
+  /// `fill` track, so the selection vanished; iOS uses a lighter thumb there too.
+  Color get segmentThumb => isDark ? const Color(0xFF56555E) : surface;
+
   static const gradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

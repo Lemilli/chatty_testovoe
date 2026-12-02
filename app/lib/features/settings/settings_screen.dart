@@ -206,7 +206,7 @@ class SettingsScreen extends ConsumerWidget {
                       child: CupertinoSlidingSegmentedControl<SpeechRate>(
                         groupValue: s.speechRate,
                         backgroundColor: c.fill,
-                        thumbColor: c.surface,
+                        thumbColor: c.segmentThumb,
                         children: {
                           for (final r in SpeechRate.values)
                             r: Padding(

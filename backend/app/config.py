@@ -16,8 +16,9 @@ class Settings:
     openai_model: str = DEFAULT_MODEL
     # Optional: only sent when set, because not every model accepts it.
     openai_reasoning_effort: str | None = None
-    # The learner waits at most this long for any AI answer (all attempts included).
-    openai_timeout_s: float = 20.0
+    # The learner waits at most this long for any AI answer (all attempts included). A minute leaves
+    # room to retry through a dropped connection; normal answers still take ~4–7 s.
+    openai_timeout_s: float = 60.0
     # If the model hasn't answered after this long, a second identical request is sent and the
     # first answer wins. Replies usually take ~4 s; this trades tokens for a short worst case.
     openai_hedge_after_s: float = 8.0

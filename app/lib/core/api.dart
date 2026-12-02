@@ -31,8 +31,8 @@ class ChattyApi {
         BaseOptions(
           baseUrl: apiBaseUrl,
           connectTimeout: const Duration(seconds: 8),
-          // The server answers or gives up within 20 s (see OPENAI_TIMEOUT_S); 5 s more for the network.
-          receiveTimeout: const Duration(seconds: 25),
+          // The server answers or gives up within 60 s (see OPENAI_TIMEOUT_S); 10 s more for the network.
+          receiveTimeout: const Duration(seconds: 70),
           headers: {'X-Device-Id': deviceId, 'X-Timezone': timezone},
         ),
       );

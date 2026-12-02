@@ -1,4 +1,4 @@
-"""The 20-second limit on AI answers, with a second request when the first is slow or fails."""
+"""The limit on AI answers (60 s in production): a race when the first request is slow, retries when requests fail."""
 
 import asyncio
 import time
@@ -65,8 +65,16 @@ def test_no_answer_within_the_deadline_gives_up() -> None:
     assert tutor.cancelled == 2
 
 
-def test_two_failures_give_up() -> None:
-    tutor = ScriptedTutor([(0.01, "fail"), (0.01, "fail")])
+def test_a_dropped_connection_is_survived() -> None:
+    # Two quick failures in a row (the network blinked), then the third request gets through.
+    tutor = ScriptedTutor([(0.01, "fail"), (0.01, "fail"), (0.05, "third")])
+    assert call(tutor) == "third"
+    assert len(tutor.started) == 3
+    assert tutor.started[2] - tutor.started[1] >= 0.02  # a short pause before the later retries
+
+
+def test_four_failures_give_up() -> None:
+    tutor = ScriptedTutor([(0.01, "fail")] * 4 + [(0.01, "never used")])
     with pytest.raises(AIUnavailableError):
         call(tutor)
-    assert len(tutor.started) == 2
+    assert len(tutor.started) == 4

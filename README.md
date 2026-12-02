@@ -90,7 +90,7 @@ Run the widget and unit tests (in-memory API, no backend needed):
 cd app && flutter test
 ```
 
-Run the voice end-to-end test: Apple's real speech recognizer on a booted simulator. The Mac speaks a few phrases out loud with `say`, and the simulator hears them through the Mac's microphone, so use the built-in speakers and mic, not headphones:
+Run the voice end-to-end test: Apple's real speech recognizer on a booted simulator. The Mac speaks a few phrases out loud with `say`, and the simulator hears them through the Mac's microphone, so use the built-in speakers and mic, not headphones. The app stays installed afterwards so iOS remembers the Speech Recognition permission; on the very first run, tap Allow in the Simulator once:
 
 ```bash
 tool/voice_e2e.sh

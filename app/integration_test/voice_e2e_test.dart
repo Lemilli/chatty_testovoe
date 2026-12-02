@@ -5,6 +5,7 @@
 // Mac microphone. The backend is replaced by an in-memory fake — only the voice path is real.
 import 'package:chatty/core/models.dart';
 import 'package:chatty/core/providers.dart';
+import 'package:chatty/core/voice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -61,8 +62,20 @@ void main() {
         await settle(tester, 15);
       }
 
+      // A fresh install has no Speech Recognition permission and simctl can't grant it: iOS shows its
+      // prompt on the first tap, and someone has to tap Allow once (the script says so).
+      final firstAsk = i == 0 && await AppleSpeechInput().access() != MicAccess.granted;
+      if (firstAsk) {
+        // ignore: avoid_print
+        print('E2E_ALLOW_SPEECH');
+      }
       await tester.tap(find.bySemanticsLabel('Record a voice reply'));
-      await waitFor(tester, find.text('Listening…'), what: 'take ${i + 1}: the microphone to open');
+      await waitFor(
+        tester,
+        find.text('Listening…'),
+        timeout: Duration(seconds: firstAsk ? 90 : 10),
+        what: 'take ${i + 1}: the microphone to open',
+      );
 
       // ignore: avoid_print
       print('E2E_SAY_NOW:$phrase');

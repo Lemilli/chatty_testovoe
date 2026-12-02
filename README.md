@@ -84,22 +84,29 @@ The simulator reaches the API at `http://localhost:8000`. On a real iPhone, poin
 cd app && flutter run --dart-define=API_URL=http://<your-mac-ip>:8000
 ```
 
-Run the widget tests (in-memory API, no backend needed):
+Run the widget and unit tests (in-memory API, no backend needed):
 
 ```bash
 cd app && flutter test
 ```
 
+Run the voice end-to-end test: Apple's real speech recognizer on a booted simulator. The Mac speaks a few phrases out loud with `say`, and the simulator hears them through the Mac's microphone, so use the built-in speakers and mic, not headphones:
+
+```bash
+tool/voice_e2e.sh
+```
+
 ### What's inside
 
-- **Onboarding:** name, native language (asked explicitly, never guessed from the phone's locale), level with "sounds like" examples, interests. Then Chatty opens the first conversation on your first interest.
+- **Interface in English or Russian:** a switch on the Welcome screen and in Settings; it starts from the phone's language.
+- **Onboarding:** name, the language Chatty explains mistakes in (Russian or English), level with "sounds like" examples, interests. Then Chatty opens the first conversation on your first interest.
 - **Chat:**
   - corrections inside your own bubble (removed words struck through in red, added words in green);
-  - **Explain** sheet with "from → to" cards and the rule in your language;
+  - **Explain** sheet with "from → to" cards and the rule in your language, plus **Still unsure?**: tap a suggested question or ask your own, and Chatty answers right in the sheet (the answers stay with the message);
   - **What to say?** with ideas, tappable phrases and an example answer;
   - inline **Translate**, **Play** (text-to-speech), tap any word for a word card and save it to **Words**.
-- **Voice input:** Apple's speech recognizer. The recognized text lands in the message field so you can fix it before sending.
-- **Reactions:** Chatty's real animated stickers (Lottie) — waving at the start of a chat, a thumbs-up for a message with no mistakes.
+- **Voice input:** Apple's speech recognizer. The recognized text lands in the message field so you can fix it before sending. The app follows the recognizer's real state: it shows "Listening" only once the mic is actually open, retries a start that silently failed, and says why when it can't listen (no permission, didn't hear anything, mic busy).
+- **Reactions:** Chatty's real animated stickers (Lottie): waving at the start of a chat, a thumbs-up for a message with no mistakes, and a party hat on the milestone card ("First conversation — done!" after your 5th message, then every 10th, with messages, fixes learned and minutes).
 - **Home:** streak, words today, accuracy; continue the last chat, free talk, 12 topics where Chatty starts the conversation, recent chats (swipe to delete).
 - **Settings:** profile, level, interests, auto-play and speech speed, reset progress. Light and dark themes.
 - **Failure handling:**
@@ -111,10 +118,16 @@ cd app && flutter test
 
 ```
 app/lib/
-  core/       theme tokens (from the design file), API client, models, providers, speech, shared widgets
-  features/   onboarding, home (tabs), chat (screen, controller, bubbles, sheets), words, settings
-app/assets/   Chatty's stickers (.tgs = gzipped Lottie) and avatar
+  core/                theme tokens (from the design file), API client, models, providers,
+                       UI strings in English and Russian (l10n.dart), voice input (voice.dart),
+                       text-to-speech, shared widgets
+  features/            onboarding, home (tabs), chat (screen, controller, bubbles, sheets), words, settings
+app/assets/            Chatty's stickers (.tgs = gzipped Lottie) and avatar
+app/test/              widget and unit tests with a fake API and a scripted speech recognizer
+app/integration_test/  the real-voice test driven by tool/voice_e2e.sh
 ```
 
-State is managed with Riverpod; the models are hand-written (no code generation).
+State is managed with Riverpod; the models and UI strings are hand-written (no code generation).
+
+
 

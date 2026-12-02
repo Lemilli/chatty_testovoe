@@ -16,7 +16,11 @@ class Settings:
     openai_model: str = DEFAULT_MODEL
     # Optional: only sent when set, because not every model accepts it.
     openai_reasoning_effort: str | None = None
-    openai_timeout_s: float = 45.0
+    # The learner waits at most this long for any AI answer (all attempts included).
+    openai_timeout_s: float = 20.0
+    # If the model hasn't answered after this long, a second identical request is sent and the
+    # first answer wins. Replies usually take ~4 s; this trades tokens for a short worst case.
+    openai_hedge_after_s: float = 8.0
     # How many previous messages of a conversation the tutor sees.
     history_limit: int = 20
 
@@ -29,6 +33,7 @@ class Settings:
             openai_model=os.getenv("OPENAI_MODEL") or DEFAULT_MODEL,
             openai_reasoning_effort=os.getenv("OPENAI_REASONING_EFFORT") or None,
             openai_timeout_s=float(os.getenv("OPENAI_TIMEOUT_S", cls.openai_timeout_s)),
+            openai_hedge_after_s=float(os.getenv("OPENAI_HEDGE_AFTER_S", cls.openai_hedge_after_s)),
             history_limit=int(os.getenv("HISTORY_LIMIT", cls.history_limit)),
         )
 

@@ -7,6 +7,7 @@ Translate and the hint instantly.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
@@ -339,11 +340,13 @@ class OpenAITutor:
     def __init__(self, settings: Settings) -> None:
         self._model = settings.openai_model
         self._effort = settings.openai_reasoning_effort
+        self._deadline = settings.openai_timeout_s
+        self._hedge_after = settings.openai_hedge_after_s
         self._client = (
             openai.AsyncOpenAI(
                 api_key=settings.openai_api_key,
                 timeout=settings.openai_timeout_s,
-                max_retries=1,
+                max_retries=0,  # retries are ours: see _call
             )
             if settings.openai_api_key
             else None
@@ -356,9 +359,47 @@ class OpenAITutor:
     async def _call(
         self, kind: str, instructions: str, messages: list[dict[str, str]], schema: type[T]
     ) -> T:
+        """At most [openai_timeout_s] in total. A second identical request starts when the first
+        fails, or hasn't answered after [openai_hedge_after_s]; the first good answer wins and
+        the other request is cancelled."""
         if self._client is None:
             log.error("LLM call skipped: OpenAI API key is not configured")
             raise AIUnavailableError("OpenAI API key is not configured")
+        deadline = time.monotonic() + self._deadline
+        attempts: set[asyncio.Task[T]] = {
+            asyncio.create_task(self._attempt(kind, instructions, messages, schema))
+        }
+        hedged = False
+        last_error: Exception | None = None
+        try:
+            while attempts:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                wait = min(left, self._hedge_after) if not hedged else left
+                done, attempts = await asyncio.wait(attempts, timeout=wait, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    if task.exception() is None:
+                        return task.result()
+                    last_error = task.exception()
+                if not hedged and (done or not attempts or wait < left):
+                    # The first attempt failed, or is slow: send the same request once more.
+                    hedged = True
+                    if not done:
+                        log.info("LLM %s slow after %.0f s, sending a second request", kind, self._hedge_after)
+                    attempts.add(asyncio.create_task(self._attempt(kind, instructions, messages, schema)))
+        finally:
+            for task in attempts:
+                task.cancel()
+        if last_error is None:
+            log.warning("LLM %s call gave no answer within %.0f s", kind, self._deadline)
+            raise AIUnavailableError("timeout")
+        raise AIUnavailableError(str(last_error)) from last_error
+
+    async def _attempt(
+        self, kind: str, instructions: str, messages: list[dict[str, str]], schema: type[T]
+    ) -> T:
+        assert self._client is not None
         extra = {"reasoning": {"effort": self._effort}} if self._effort else {}
         started = time.monotonic()
         try:

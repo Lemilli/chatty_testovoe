@@ -31,9 +31,8 @@ class ChattyApi {
         BaseOptions(
           baseUrl: apiBaseUrl,
           connectTimeout: const Duration(seconds: 8),
-          // A reply (correction + answer + hint) can take the server up to ~90 s: a 45 s model timeout
-          // plus one retry. Giving up sooner would make Retry pay for a second model call.
-          receiveTimeout: const Duration(seconds: 100),
+          // The server answers or gives up within 20 s (see OPENAI_TIMEOUT_S); 5 s more for the network.
+          receiveTimeout: const Duration(seconds: 25),
           headers: {'X-Device-Id': deviceId, 'X-Timezone': timezone},
         ),
       );

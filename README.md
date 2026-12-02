@@ -8,42 +8,42 @@ Chatty — ИИ-собеседник для практики английско�
 app/       iOS-приложение (Flutter)
 backend/   сервер: FastAPI + MongoDB + OpenAI
 docs/      контракт API
-tool/      скрипт теста голосового ввода
+tool/      скрипты: тест голосового ввода, сброс симулятора для демо
+start.sh   запуск всего одной командой
 ```
 
 ## Как запустить
 
-Нужно: Docker, Xcode с симулятором iOS, Flutter 3.x и CocoaPods.
+Нужен Mac с [Docker Desktop](https://www.docker.com/products/docker-desktop/), Xcode (с симулятором iOS), [Flutter](https://docs.flutter.dev/get-started/install/macos/mobile-ios) и CocoaPods (`brew install cocoapods`).
 
-1. Положите ключ OpenAI в файл `.env` (он не попадает в git):
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   и впишите в него `OPENAI_API_KEY=sk-…`.
-
-2. Запустите сервер и базу:
+1. Скачайте репозиторий:
 
    ```bash
-   docker compose up --build
+   git clone https://github.com/Lemilli/chatty_testovoe.git && cd chatty_testovoe
    ```
 
-   API откроется на http://localhost:8000, документация — http://localhost:8000/docs.
+2. Положите присланный файл `.env` с ключом OpenAI в эту папку, рядом с `start.sh`. Если файл пришёл как `env` или `env.txt`, ничего страшного: скрипт сам его переименует.
 
-3. В другом окне терминала запустите приложение на симуляторе:
+3. Запустите Docker Desktop, затем:
 
    ```bash
-   cd app && flutter run
+   ./start.sh
    ```
 
-   Симулятор видит сервер по адресу `localhost`. Для настоящего iPhone укажите адрес вашего Mac:
+   Скрипт поднимет сервер и базу в Docker, откроет симулятор iPhone и установит приложение. Первый запуск занимает несколько минут: скачиваются зависимости и собирается приложение. Если чего-то не хватает, скрипт скажет, что именно.
 
-   ```bash
-   cd app && flutter run --dart-define=API_URL=http://<IP-вашего-Mac>:8000
-   ```
+На главном экране iPhone приложение называется **Chatty Alibek**. Остановить приложение — `q` в терминале, сервер — `docker compose down`.
 
-На главном экране iPhone приложение называется **Chatty Alibek**.
+<details>
+<summary>Запуск вручную, свой ключ, настоящий iPhone</summary>
+
+- Свой ключ OpenAI: `cp .env.example .env` и впишите `OPENAI_API_KEY=sk-…`.
+- Сервер и база: `docker compose up --build`. API — http://localhost:8000, документация — http://localhost:8000/docs.
+- Приложение в другом окне терминала: `cd app && flutter run`.
+- На настоящем iPhone укажите адрес вашего Mac: `cd app && flutter run --dart-define=API_URL=http://<IP-вашего-Mac>:8000`.
+- Если CocoaPods ругается на кодировку: `export LANG=en_US.UTF-8`.
+
+</details>
 
 ## Тесты
 

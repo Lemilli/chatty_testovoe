@@ -459,3 +459,36 @@ class DateSeparator extends StatelessWidget {
     );
   }
 }
+
+/// "First conversation — done!": Chatty in a party hat and what the stretch added up to.
+class MilestoneCard extends StatelessWidget {
+  const MilestoneCard({super.key, required this.title, required this.stats});
+  final String title, stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      container: true,
+      label: '$title. $stats',
+      excludeSemantics: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(R.bubble), boxShadow: c.e1),
+        child: Column(
+          children: [
+            const Sticker('celebrating', size: 112),
+            Text(title, style: T.headline, textAlign: TextAlign.center),
+            const SizedBox(height: 4),
+            Text(
+              stats,
+              style: T.subhead.copyWith(color: c.text2),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

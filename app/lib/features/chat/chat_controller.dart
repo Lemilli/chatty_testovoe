@@ -4,6 +4,47 @@ import 'package:uuid/uuid.dart';
 import '../../core/api.dart';
 import '../../core/models.dart';
 
+/// A summary card Chatty shows after a stretch of conversation (design: ChatLong).
+class Milestone {
+  const Milestone({required this.messages, required this.fixes, required this.minutes});
+  final int messages, fixes, minutes;
+}
+
+/// Milestones are reached when Chatty answers the learner's 5th message, then every 10th (15, 25…).
+bool isMilestoneCount(int userMessages) => userMessages >= 5 && (userMessages - 5) % 10 == 0;
+
+/// The milestones in a thread, keyed by the id of Chatty's reply that closes each one.
+/// Pure and deterministic, so reopening a conversation shows the same cards in the same places.
+/// Time is "active" time: gaps between messages count up to 5 minutes each, so a chat that
+/// spans two days doesn't claim 1,440 minutes of practice.
+Map<String, Milestone> computeMilestones(List<Message> messages) {
+  final result = <String, Milestone>{};
+  var users = 0, fixes = 0, count = 0;
+  var active = Duration.zero;
+  var due = false;
+  DateTime? prev;
+  for (final m in messages) {
+    if (m.status != SendStatus.sent) continue;
+    count++;
+    if (prev != null) {
+      final gap = m.createdAt.difference(prev);
+      active += gap.isNegative ? Duration.zero : (gap > const Duration(minutes: 5) ? const Duration(minutes: 5) : gap);
+    }
+    prev = m.createdAt;
+    if (m.isUser) {
+      users++;
+      final c = m.correction;
+      if (c != null && c.type == CorrectionType.fixed) fixes += c.edits.isEmpty ? 1 : c.edits.length;
+      due = isMilestoneCount(users);
+    } else if (due) {
+      due = false;
+      final minutes = (active.inSeconds / 60).round();
+      result[m.id] = Milestone(messages: count, fixes: fixes, minutes: minutes < 1 ? 1 : minutes);
+    }
+  }
+  return result;
+}
+
 /// State of one conversation: loading/creating it, sending messages with optimistic
 /// "sending" bubbles, retrying failed sends (same client_id → idempotent on the server).
 class ChatController extends ChangeNotifier {

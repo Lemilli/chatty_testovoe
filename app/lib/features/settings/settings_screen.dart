@@ -46,6 +46,7 @@ class SettingsScreen extends ConsumerWidget {
     if (ok != true) return;
     try {
       await ref.read(apiProvider).resetProgress();
+      await ref.read(prefsProvider).remove(firstMilestoneKey);
       ref.invalidate(conversationsProvider);
       ref.invalidate(statsProvider);
       ref.invalidate(wordsProvider);

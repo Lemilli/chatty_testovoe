@@ -8,6 +8,9 @@ import 'models.dart';
 
 /// Overridden in main() once SharedPreferences, the device id and the timezone are known.
 final prefsProvider = Provider<SharedPreferences>((ref) => throw UnimplementedError());
+
+/// Prefs key: id of Chatty's message that closed the learner's first conversation milestone.
+const firstMilestoneKey = 'first_milestone';
 final sessionProvider = Provider<({String deviceId, String timezone})>((ref) => throw UnimplementedError());
 
 final apiProvider = Provider<ChattyApi>((ref) {

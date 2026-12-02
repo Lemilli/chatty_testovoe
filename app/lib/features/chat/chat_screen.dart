@@ -96,6 +96,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _handleResult(({Message? reply, Object? error}) r) {
+    if (r.reply != null && computeMilestones(_chat.messages).containsKey(r.reply!.id)) {
+      HapticFeedback.mediumImpact(); // a milestone card just appeared
+    }
     if (r.reply != null) {
       _autoplay(r.reply!);
     } else if (r.error != null && !_chat.offline && mounted) {
@@ -300,6 +303,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ),
     );
     final msgs = _chat.messages;
+    final milestones = computeMilestones(msgs);
     DateTime? prev;
     for (var i = 0; i < msgs.length; i++) {
       final m = msgs[i];
@@ -319,7 +323,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onDiscard: () => _chat.discard(m),
           ),
         ));
-        if (_chat.celebrate.contains(m.id)) {
+        // One sticker at a time: when Chatty's reply closes a milestone, its card celebrates instead.
+        final milestoneNext = i + 1 < msgs.length && milestones.containsKey(msgs[i + 1].id);
+        if (_chat.celebrate.contains(m.id) && !milestoneNext) {
           items.add((
             ValueKey('thumb-${m.id}'),
             const Padding(
@@ -346,6 +352,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             highlightedWord: _lookup?.messageId == m.id ? _lookup!.word : null,
           ),
         ));
+        final milestone = milestones[m.id];
+        if (milestone != null) {
+          items.add((
+            ValueKey('milestone-${m.id}'),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: MilestoneCard(
+                title: _isFirstMilestone(m.id) ? context.s.milestoneFirst : context.s.milestoneNext,
+                stats: context.s.milestoneStats(milestone.messages, milestone.fixes, milestone.minutes),
+              ),
+            ),
+          ));
+        }
       }
     }
     if (msgs.length == 1 && !msgs.first.isUser && msgs.first.quickReplies.isNotEmpty && !_chat.thinking) {
@@ -378,6 +397,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         child: Padding(padding: const EdgeInsets.only(top: 10), child: reversed[i].$2),
       ),
     );
+  }
+
+  /// The very first milestone the learner reaches (in any conversation) is "First conversation — done!";
+  /// later ones are "Great chat!". The id of the first one is remembered on the device.
+  bool _isFirstMilestone(String tutorMessageId) {
+    final prefs = ref.read(prefsProvider);
+    final first = prefs.getString(firstMilestoneKey);
+    if (first != null) return first == tutorMessageId;
+    prefs.setString(firstMilestoneKey, tutorMessageId);
+    return true;
   }
 
   Widget _separator(DateTime t) {

@@ -12,7 +12,13 @@ docs/      API contract (api.md), product research, design brief, design sources
 
 Requires Docker.
 
-1. Put your OpenAI API key into `openai_api_key.txt` in the repository root. The file is git-ignored and is passed to the container as a Docker secret.
+1. Put your OpenAI API key into `.env` in the repository root. The file is git-ignored, and compose reads it automatically:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Then set `OPENAI_API_KEY=sk-…` in `.env`.
 2. Start MongoDB and the API:
 
 ```bash
@@ -43,7 +49,7 @@ docker compose run --rm --build tests
 |---|---|---|
 | `OPENAI_MODEL` | `gpt-6-luna` | The cheapest current OpenAI model with structured outputs. Override: `OPENAI_MODEL=gpt-5-nano docker compose up` |
 | `OPENAI_REASONING_EFFORT` | unset | Sent only if set (`minimal`, `low`, …) for models that support it |
-| `OPENAI_API_KEY_FILE` / `OPENAI_API_KEY` | `/run/secrets/openai_api_key` in compose | The key file is read first, then the variable |
+| `OPENAI_API_KEY` | from `.env` | Required for AI replies. Without it the API still starts, and AI endpoints return `502 ai_unavailable` |
 | `MONGODB_URL`, `MONGODB_DB` | `mongodb://mongo:27017`, `chatty` | |
 
 ### Running the API outside Docker
@@ -55,7 +61,7 @@ cd backend && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-
 ```
 
 ```bash
-MONGODB_URL=mongodb://localhost:27017 OPENAI_API_KEY_FILE=../openai_api_key.txt .venv/bin/uvicorn app.main:app --reload
+set -a && . ../.env && set +a && MONGODB_URL=mongodb://localhost:27017 .venv/bin/uvicorn app.main:app --reload
 ```
 
 ```bash

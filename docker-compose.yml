@@ -1,7 +1,7 @@
 # Chatty backend: MongoDB + API on http://localhost:8000 (docs: /docs).
 #   docker compose up --build              — run the API
 #   docker compose run --rm --build tests  — run the backend test suite
-# The OpenAI key is read from ./openai_api_key.txt (git-ignored) as a Docker secret.
+# The OpenAI key comes from ./.env (git-ignored; copy .env.example), which compose loads automatically.
 services:
   mongo:
     image: mongo:8.0
@@ -22,12 +22,10 @@ services:
     environment:
       MONGODB_URL: mongodb://mongo:27017
       MONGODB_DB: chatty
-      OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
       OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    secrets:
-      - openai_api_key
     ports:
       - "8000:8000"
     depends_on:
@@ -44,10 +42,6 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
-
-secrets:
-  openai_api_key:
-    file: ./openai_api_key.txt
 
 volumes:
   mongo-data:

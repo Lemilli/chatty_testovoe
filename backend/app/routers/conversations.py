@@ -21,6 +21,7 @@ from ..tutoring import (
     context_for,
     preview,
     tutor_message_doc,
+    tutor_translation,
     user_message_doc,
 )
 from ..views import conversation_view, message_view
@@ -87,7 +88,7 @@ async def create_conversation(
         conversation_id=conversation["_id"],
         device_id=caller.device_id,
         text=opening.text,
-        translation=opening.translation,
+        translation=tutor_translation(user, opening.translation),
         hint=hint,
         quick_replies=opening.quick_replies,
         created_at=now,
@@ -190,7 +191,7 @@ async def send_message(
         conversation_id=conv["_id"],
         device_id=caller.device_id,
         text=result.reply,
-        translation=result.reply_translation,
+        translation=tutor_translation(user, result.reply_translation),
         hint=build_hint(result.hint),
         reply_to=user_doc["_id"],
         created_at=replied_at,

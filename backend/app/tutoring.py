@@ -23,6 +23,7 @@ def build_correction(original: str, llm: LLMCorrection) -> dict:
             "corrected_text": corrected,
             "segments": [{"type": "del", "text": original}, {"type": "ins", "text": corrected}],
             "edits": [],
+            "follow_up_suggestions": [],
         }
 
     segments = word_segments(original, corrected)
@@ -32,6 +33,7 @@ def build_correction(original: str, llm: LLMCorrection) -> dict:
             "corrected_text": original,
             "segments": [{"type": "equal", "text": original}],
             "edits": [],
+            "follow_up_suggestions": [],
         }
 
     edits = [
@@ -45,7 +47,13 @@ def build_correction(original: str, llm: LLMCorrection) -> dict:
         # Drop capitalisation / punctuation-only edits — they are not shown as mistakes.
         if not same_words(edit.original, edit.corrected)
     ]
-    return {"type": "fixed", "corrected_text": corrected, "segments": segments, "edits": edits}
+    return {
+        "type": "fixed",
+        "corrected_text": corrected,
+        "segments": segments,
+        "edits": edits,
+        "follow_up_suggestions": _clean(llm.follow_up_suggestions, 2),
+    }
 
 
 def _clean(items: list[str], limit: int) -> list[str]:
@@ -59,6 +67,13 @@ def build_hint(llm: LLMHint) -> dict:
         "phrases": _clean(llm.phrases, 4),
         "example": llm.example.strip(),
     }
+
+
+def tutor_translation(user: dict, translation: str) -> str | None:
+    """Tutor lines are not translated for learners whose native language is English."""
+    if user.get("native_language") == "en":
+        return None
+    return translation.strip() or None
 
 
 def preview(text: str) -> str:
@@ -118,7 +133,7 @@ def tutor_message_doc(
     conversation_id: ObjectId,
     device_id: str,
     text: str,
-    translation: str,
+    translation: str | None,
     hint: dict,
     created_at: datetime,
     quick_replies: list[str] | None = None,
@@ -130,7 +145,7 @@ def tutor_message_doc(
         "device_id": device_id,
         "role": "tutor",
         "text": text.strip(),
-        "translation": translation.strip() or None,
+        "translation": translation,
         "hint": hint,
         "quick_replies": _clean(quick_replies or [], 3),
         "reply_to": reply_to,

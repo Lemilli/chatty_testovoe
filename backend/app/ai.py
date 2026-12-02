@@ -40,6 +40,9 @@ class LLMCorrection(BaseModel):
     is_english: bool = Field(description="False if the message is mostly not in English.")
     corrected_text: str
     edits: list[LLMEdit]
+    follow_up_suggestions: list[str] = Field(
+        default_factory=list, description="2 questions the learner might ask about the edits."
+    )
 
 
 class LLMHint(BaseModel):
@@ -61,6 +64,10 @@ class LLMOpening(BaseModel):
     translation: str
     hint: LLMHint
     quick_replies: list[str]
+
+
+class LLMFollowUp(BaseModel):
+    answer: str
 
 
 class LLMWordCard(BaseModel):
@@ -92,6 +99,16 @@ class ChatTurn:
 
 
 @dataclass
+class CorrectionReview:
+    """A learner message with its correction and earlier follow-up questions, for Explain."""
+
+    original: str
+    corrected: str
+    edits: list[dict[str, str]]  # {"from", "to", "category", "rule"}
+    previous: list[tuple[str, str]] = field(default_factory=list)  # (question, answer)
+
+
+@dataclass
 class ConversationContext:
     learner: Learner
     topic_id: str | None
@@ -106,6 +123,8 @@ class TutorAI(Protocol):
     async def reply(self, ctx: ConversationContext, message: str) -> LLMReply: ...
 
     async def word_card(self, learner: Learner, word: str, context: str) -> LLMWordCard: ...
+
+    async def follow_up(self, learner: Learner, review: CorrectionReview, question: str) -> LLMFollowUp: ...
 
 
 # --- Prompts -----------------------------------------------------------------
@@ -127,10 +146,28 @@ feminine forms for yourself. The learner's gender is unknown: address them witho
 gendered forms where the language allows it.
 - If asked something inappropriate or unrelated to practising English, steer back kindly."""
 
-HINT_RULES = """\
-hint — help the learner answer YOUR question (the one your message ends with):
+def native_is_english(learner: Learner) -> bool:
+    return learner.native_language == "en"
+
+
+def explain_language(learner: Learner) -> str:
+    """The language for rules, notes and answers: the native language, or plain English."""
+    if native_is_english(learner):
+        return "simple, plain English"
+    return language_name(learner.native_language)
+
+
+def translation_rule(learner: Learner, what: str) -> str:
+    if native_is_english(learner):
+        return 'an empty string "" (the learner\'s native language is English, no translation needed)'
+    return f"{what} translated into {language_name(learner.native_language)}, natural and faithful"
+
+
+def hint_rules(learner: Learner) -> str:
+    ideas_language = "English" if native_is_english(learner) else language_name(learner.native_language)
+    return f"""hint — help the learner answer YOUR question (the one your message ends with):
 - question: that question, restated simply in English.
-- ideas: exactly 2 short ideas in English (max 8 words each) of what they could talk about.
+- ideas: exactly 2 short ideas in {ideas_language} (max 8 words each) of what they could talk about.
 - phrases: 3-4 useful English phrases or sentence starters for the answer, at the learner's \
 level; starters may end with "…".
 - example: one natural example answer in English, 1-2 sentences, first person, at the \
@@ -158,7 +195,6 @@ def _learner_block(learner: Learner, topic_id: str | None) -> str:
 def opening_instructions(
     learner: Learner, topic_id: str | None, *, first_ever: bool, avoid_questions: list[str]
 ) -> str:
-    native = language_name(learner.native_language)
     if first_ever:
         greeting = (
             f'This is the learner\'s very first conversation. Start exactly with "Hi {learner.name}! '
@@ -189,14 +225,14 @@ Task: write your first message that opens the conversation.
 
 Return JSON:
 - text — your opening message.
-- translation — the message translated into {native}, natural and faithful.
-- {HINT_RULES}
+- translation — {translation_rule(learner, "the message")}.
+- {hint_rules(learner)}
 - quick_replies — exactly 3 short, different answers (2-6 words each, in English, at the \
 learner's level) that they could tap to reply to your question."""
 
 
 def reply_instructions(learner: Learner, topic_id: str | None) -> str:
-    native = language_name(learner.native_language)
+    explain = explain_language(learner)
     return f"""{PERSONA}
 
 {_learner_block(learner, topic_id)}
@@ -218,17 +254,28 @@ contractions, informal but correct English. Never edit those alone.
 but enough to be clear, e.g. "want go"), corrected = the replacement (e.g. "want to go"), \
 category = short English label (Tense, Articles, Nouns, Verbs, Infinitive, -ed / -ing, \
 Pronouns, Word order, Prepositions, Spelling, Word choice, Agreement, Plurals, Comparatives, \
-Questions, Negation), rule = ONE short, friendly sentence in {native} that explains WHY \
+Questions, Negation), rule = ONE short, friendly sentence in {explain} that explains WHY \
 (the rule), not just what changed.
+- follow_up_suggestions: if edits is not empty, exactly 2 short questions (max 8 words each) \
+in {explain}, written as the learner would ask them, about the rules behind these edits \
+(e.g. "When do I use have visited?", "More examples of -ed vs -ing"); otherwise empty.
 2. reply — your message as Chatty, following the rules above. If the learner did not write in \
 English, still reply in English, gently encourage them to try saying it in English (they will \
 see the English version) and keep the conversation going.
-3. reply_translation — your reply translated into {native}, natural and faithful.
-4. {HINT_RULES}"""
+3. reply_translation — {translation_rule(learner, "your reply")}.
+4. {hint_rules(learner)}"""
 
 
 def word_instructions(learner: Learner) -> str:
     native = language_name(learner.native_language)
+    explain = explain_language(learner)
+    if native_is_english(learner):
+        translation = (
+            "a short synonym or a very simple explanation in plain English for this context "
+            "(1-4 words, not the word itself)"
+        )
+    else:
+        translation = f"the best {native} translation for this context (1-3 words)"
     return f"""You are a concise learner's dictionary for an English learner \
 (level: {LEVEL_GUIDE.get(learner.level, learner.level)}) whose native language is {native}.
 Explain the English word as it is used in the given context sentence. Return JSON:
@@ -236,11 +283,35 @@ Explain the English word as it is used in the given context sentence. Return JSO
 - ipa: General American IPA between slashes, e.g. /ˈtrævəl/.
 - part_of_speech: noun, verb, adjective, adverb, preposition, pronoun, conjunction, \
 interjection, determiner or phrase — as used in the context.
-- translation: the best {native} translation for this context (1-3 words).
+- translation: {translation}.
 - definition: a simple English definition, max 15 words, easier than the word itself.
 - example: a new short example sentence in English (not the context sentence).
-- note: one short sentence in {native} only if the meaning in this context is tricky or \
+- note: one short sentence in {explain} only if the meaning in this context is tricky or \
 differs from the most common meaning (false friends, idioms, phrasal verbs); otherwise null."""
+
+
+def follow_up_instructions(learner: Learner) -> str:
+    return f"""You are Chatty, a warm, patient English tutor. The learner (English level: \
+{LEVEL_GUIDE.get(learner.level, learner.level)}) is reviewing the corrections of one of \
+their messages and asks a follow-up question about them.
+Return JSON with answer: 2-5 short, friendly sentences in {explain_language(learner)}, at the \
+learner's level. Explain the rule behind the corrections they ask about; short English \
+examples in quotes are welcome. Plain text only: no markdown, no lists.
+Base the answer on their message and its corrections. If the question is not about English, \
+say kindly that you can only help with English here and suggest a related question."""
+
+
+def follow_up_input(review: CorrectionReview, question: str) -> str:
+    lines = [f"Learner's message: {review.original}", f"Corrected version: {review.corrected}"]
+    if review.edits:
+        lines.append("Corrections:")
+        lines += [f'- "{e["from"]}" → "{e["to"]}" ({e["category"]}): {e["rule"]}' for e in review.edits]
+    if review.previous:
+        lines.append("Earlier questions about these corrections:")
+        for asked, answered in review.previous:
+            lines += [f"Q: {asked}", f"A: {answered}"]
+    lines.append(f"New question: {question}")
+    return "\n".join(lines)
 
 
 def history_messages(history: list[ChatTurn]) -> list[dict[str, str]]:
@@ -328,4 +399,10 @@ class OpenAITutor:
         content = f"Word: {word}\nContext: {context or '(no context)'}"
         return await self._call(
             "word", word_instructions(learner), [{"role": "user", "content": content}], LLMWordCard
+        )
+
+    async def follow_up(self, learner: Learner, review: CorrectionReview, question: str) -> LLMFollowUp:
+        content = follow_up_input(review, question)
+        return await self._call(
+            "follow_up", follow_up_instructions(learner), [{"role": "user", "content": content}], LLMFollowUp
         )

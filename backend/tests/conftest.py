@@ -16,9 +16,11 @@ from pymongo import MongoClient
 from app.ai import (
     AIUnavailableError,
     ConversationContext,
+    CorrectionReview,
     Learner,
     LLMCorrection,
     LLMEdit,
+    LLMFollowUp,
     LLMHint,
     LLMOpening,
     LLMReply,
@@ -87,6 +89,11 @@ class FakeTutor:
             note="Здесь не «тарелка», а именно еда.",
         )
 
+    async def follow_up(self, learner: Learner, review: CorrectionReview, question: str) -> LLMFollowUp:
+        self.calls.append(("follow_up", {"learner": learner, "review": review, "question": question}))
+        self._check()
+        return LLMFollowUp(answer=f"Ответ на «{question}»: после want нужен to, например «I want to go».")
+
     def count(self, kind: str) -> int:
         return sum(1 for k, _ in self.calls if k == kind)
 
@@ -111,6 +118,7 @@ SAMPLE_CORRECTION = LLMCorrection(
         LLMEdit(original="their", corrected="its", category="Pronouns", rule="Its — про страну."),
         LLMEdit(original="summer,", corrected="Summer", category="Punctuation", rule="dropped: case only"),
     ],
+    follow_up_suggestions=["Когда нужен Past Simple?", "Ещё примеры на -ed / -ing", "third is trimmed"],
 )
 
 PROFILE = {"name": "Alibek", "native_language": "ru", "level": "intermediate", "interests": ["travel", "food"]}

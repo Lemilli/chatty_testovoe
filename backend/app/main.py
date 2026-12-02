@@ -13,7 +13,7 @@ from .ai import OpenAITutor, TutorAI
 from .config import Settings
 from .db import connect, ensure_indexes
 from .errors import install_error_handlers
-from .routers import catalog, conversations, me, words
+from .routers import catalog, conversations, me, messages, words
 
 log = logging.getLogger("chatty")
 
@@ -57,7 +57,7 @@ def create_app(settings: Settings | None = None, ai: TutorAI | None = None) -> F
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    for module in (me, catalog, conversations, words):
+    for module in (me, catalog, conversations, messages, words):
         app.include_router(module.router)
     return app
 

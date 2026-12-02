@@ -155,11 +155,13 @@ def test_message_with_mistakes(client: TestClient, onboarded: dict, fake_ai: Fak
     assert correction["edits"][2] == {
         "from": "want go", "to": "want to go", "category": "Infinitive", "rule": "После want нужен to."
     }
+    assert correction["follow_up_suggestions"] == ["Когда нужен Past Simple?", "Ещё примеры на -ed / -ing"]
+    assert user["follow_ups"] == []
 
     tutor = pair["tutor_message"]
     assert tutor["role"] == "tutor" and tutor["text"].endswith("?")
     assert tutor["translation"] and tutor["hint"]["phrases"]
-    assert tutor["quick_replies"] == []
+    assert tutor["quick_replies"] == [] and tutor["follow_ups"] == []
     assert tutor["created_at"] >= user["created_at"]
 
     # The model saw the opening as history and the learner's message last.
@@ -183,6 +185,7 @@ def test_perfect_message(client: TestClient, onboarded: dict) -> None:
         "corrected_text": "i think the mountains are the best",
         "segments": [{"type": "equal", "text": "i think the mountains are the best"}],
         "edits": [],
+        "follow_up_suggestions": [],
     }
 
 
@@ -325,3 +328,97 @@ def test_word_lookup_and_saving(client: TestClient, onboarded: dict, fake_ai: Fa
     word_id = words[0]["id"]
     assert client.delete(f"/v1/words/{word_id}", headers=onboarded).status_code == 204
     assert client.delete(f"/v1/words/{word_id}", headers=onboarded).status_code == 404
+
+
+# --- follow-up questions (Explain) ---------------------------------------------
+
+
+def _fixed_message(client: TestClient, headers: dict, fake_ai: FakeTutor) -> tuple[str, dict]:
+    conv_id = start(client, headers)["conversation"]["id"]
+    fake_ai.next_correction = SAMPLE_CORRECTION
+    return conv_id, send(client, headers, conv_id, SAMPLE).json()["user_message"]
+
+
+def ask(client: TestClient, headers: dict, message_id: str, question: str):
+    return client.post(f"/v1/messages/{message_id}/follow-ups", json={"question": question}, headers=headers)
+
+
+def test_follow_up_questions(client: TestClient, onboarded: dict, fake_ai: FakeTutor) -> None:
+    conv_id, message = _fixed_message(client, onboarded, fake_ai)
+
+    first = ask(client, onboarded, message["id"], "  Почему want to go?  ")
+    assert first.status_code == 201, first.text
+    body = first.json()
+    assert body["question"] == "Почему want to go?"
+    assert body["answer"].startswith("Ответ на «Почему want to go?»")
+    assert body["created_at"].endswith("Z")
+
+    second = ask(client, onboarded, message["id"], "А ещё примеры?").json()
+    call = [c for kind, c in fake_ai.calls if kind == "follow_up"][-1]
+    review = call["review"]
+    assert review.original == SAMPLE and review.corrected == SAMPLE_FIXED
+    assert review.edits[0]["from"] == "visit"
+    assert review.previous == [(body["question"], body["answer"])]  # earlier Q&A is context
+    assert call["learner"].native_language == "ru"
+
+    # Stored on the message: visible when the conversation is reopened.
+    detail = client.get(f"/v1/conversations/{conv_id}", headers=onboarded).json()
+    stored = next(m for m in detail["messages"] if m["id"] == message["id"])
+    assert stored["follow_ups"] == [body, second]
+
+
+def test_follow_up_errors(client: TestClient, onboarded: dict, fake_ai: FakeTutor) -> None:
+    conv_id, message = _fixed_message(client, onboarded, fake_ai)
+    perfect = send(client, onboarded, conv_id, "I love it").json()
+
+    response = ask(client, onboarded, perfect["user_message"]["id"], "Why?")
+    assert response.status_code == 400 and response.json()["error"]["code"] == "no_corrections"
+    assert ask(client, onboarded, perfect["tutor_message"]["id"], "Why?").status_code == 404
+    assert ask(client, onboarded, "not-an-id", "Why?").status_code == 404
+    other = device_headers()
+    client.put("/v1/me", json=PROFILE, headers=other)
+    response = ask(client, other, message["id"], "Why?")
+    assert response.status_code == 404 and response.json()["error"]["code"] == "message_not_found"
+    for question in ("   ", "x" * 301):
+        assert ask(client, onboarded, message["id"], question).status_code == 422
+
+    fake_ai.fail = True
+    response = ask(client, onboarded, message["id"], "Why?")
+    assert response.status_code == 502 and response.json()["error"]["code"] == "ai_unavailable"
+    fake_ai.fail = False
+    detail = client.get(f"/v1/conversations/{conv_id}", headers=onboarded).json()
+    assert next(m for m in detail["messages"] if m["id"] == message["id"])["follow_ups"] == []
+
+
+def test_follow_up_limit(client: TestClient, onboarded: dict, fake_ai: FakeTutor) -> None:
+    _, message = _fixed_message(client, onboarded, fake_ai)
+    for i in range(10):
+        assert ask(client, onboarded, message["id"], f"Question {i}").status_code == 201
+    response = ask(client, onboarded, message["id"], "One more")
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "follow_up_limit_reached"
+    assert fake_ai.count("follow_up") == 10
+
+
+def test_translated_message_accepts_follow_ups(client: TestClient, onboarded: dict, fake_ai: FakeTutor) -> None:
+    conv_id = start(client, onboarded)["conversation"]["id"]
+    fake_ai.next_correction = LLMCorrection(
+        is_english=False, corrected_text="I like tea", edits=[], follow_up_suggestions=["ignored"]
+    )
+    user = send(client, onboarded, conv_id, "Я люблю чай").json()["user_message"]
+    assert user["correction"]["follow_up_suggestions"] == []
+    assert ask(client, onboarded, user["id"], "Как сказать «очень»?").status_code == 201
+
+
+# --- native language: English ------------------------------------------------
+
+
+def test_english_native_speaker_gets_no_translations(client: TestClient, fake_ai: FakeTutor) -> None:
+    headers = device_headers()
+    client.put("/v1/me", json={**PROFILE, "native_language": "en"}, headers=headers)
+    data = start(client, headers)
+    assert data["messages"][0]["translation"] is None
+    pair = send(client, headers, data["conversation"]["id"], "Hello").json()
+    assert pair["tutor_message"]["translation"] is None
+    detail = client.get(f"/v1/conversations/{data['conversation']['id']}", headers=headers).json()
+    assert [m["translation"] for m in detail["messages"]] == [None, None, None]

@@ -103,6 +103,18 @@ class Correction(BaseModel):
     corrected_text: str
     segments: list[Segment]
     edits: list[Edit]
+    # Questions the learner may tap in Explain ("Still unsure?"); only for "fixed".
+    follow_up_suggestions: list[str] = []
+
+
+class FollowUp(BaseModel):
+    question: str
+    answer: str
+    created_at: datetime
+
+
+class AskFollowUp(Strict):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 
 
 class Hint(BaseModel):
@@ -122,6 +134,7 @@ class Message(BaseModel):
     input: InputKind | None = None
     client_id: str | None = None
     correction: Correction | None = None
+    follow_ups: list[FollowUp] = []  # questions asked in Explain, oldest first; [] for tutor
     # tutor messages only (null / empty for user)
     translation: str | None = None
     hint: Hint | None = None

@@ -62,6 +62,7 @@ def test_build_correction_fixed_drops_cosmetic_edits() -> None:
     assert [e["from"] for e in correction["edits"]] == [
         "visit", "foods", "want go", "in future", "interesting", "their"
     ]
+    assert correction["follow_up_suggestions"] == ["Когда нужен Past Simple?", "Ещё примеры на -ed / -ing"]
     assert correction["edits"][0] == {
         "from": "visit", "to": "visited", "category": "Tense", "rule": "Прошлое лето — нужен Past Simple."
     }
@@ -78,6 +79,7 @@ def test_build_correction_perfect_when_only_cosmetic_changes() -> None:
         "corrected_text": "i love pizza",
         "segments": [{"type": "equal", "text": "i love pizza"}],
         "edits": [],
+        "follow_up_suggestions": [],
     }
 
 
@@ -88,6 +90,7 @@ def test_build_correction_translated() -> None:
         "corrected_text": "I love pizza",
         "segments": [{"type": "del", "text": "Я люблю пиццу"}, {"type": "ins", "text": "I love pizza"}],
         "edits": [],
+        "follow_up_suggestions": [],
     }
 
 
@@ -100,3 +103,21 @@ def test_non_english_flag_with_identical_text_is_perfect() -> None:
 def test_count_words() -> None:
     assert count_words("I don't know, it's a well-known place!") == 7
     assert count_words("  ...  ") == 0
+
+
+def test_prompts_follow_native_language() -> None:
+    from app.ai import Learner, opening_instructions, reply_instructions, word_instructions
+
+    ru = Learner("Alibek", "ru", "beginner", ["travel"])
+    en = Learner("Sam", "en", "beginner", ["travel"])
+
+    ru_reply, en_reply = reply_instructions(ru, "travel"), reply_instructions(en, "travel")
+    assert "sentence in Russian that explains WHY" in ru_reply
+    assert "sentence in simple, plain English that explains WHY" in en_reply
+    assert "ideas: exactly 2 short ideas in Russian" in ru_reply
+    assert "ideas: exactly 2 short ideas in English" in en_reply
+    assert "your reply translated into Russian" in ru_reply
+    assert 'reply_translation — an empty string ""' in en_reply
+    assert 'translation — an empty string ""' in opening_instructions(en, None, first_ever=True, avoid_questions=[])
+    assert "short synonym or a very simple explanation in plain English" in word_instructions(en)
+    assert "best Russian translation" in word_instructions(ru)

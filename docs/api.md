@@ -19,8 +19,10 @@ The contract between the iOS app (`app/`) and the backend (`backend/`). Interact
   | Status | `code` | When |
   |---|---|---|
   | 400 | `invalid_device_id` | `X-Device-Id` is missing or not a UUID |
+  | 400 | `no_corrections` | Follow-up question about a message whose correction is `none` |
+  | 400 | `follow_up_limit_reached` | The message already has 10 follow-up questions |
   | 404 | `not_onboarded` | No profile yet: `GET /v1/me`, and any endpoint that needs the profile (starting a conversation, sending a message, word lookup) |
-  | 404 | `conversation_not_found`, `word_not_found`, `not_found` | Unknown ID, or it belongs to another device |
+  | 404 | `conversation_not_found`, `message_not_found`, `word_not_found`, `not_found` | Unknown ID, or it belongs to another device |
   | 409 | `conflict` | Rare race; retry the same request |
   | 422 | `validation_error` | Invalid body; `message` names the field |
   | 502 | `ai_unavailable` | The AI failed or timed out. **Nothing was stored**, so retry safely |
@@ -41,6 +43,7 @@ The contract between the iOS app (`app/`) and the backend (`backend/`). Interact
 | GET | `/v1/conversations/{id}` | — | `{"conversation": ConversationSummary, "messages": [Message]}`, oldest first |
 | DELETE | `/v1/conversations/{id}` | — | `204` |
 | POST | `/v1/conversations/{id}/messages` | `SendMessage` | `{"user_message": Message, "tutor_message": Message}` |
+| POST | `/v1/messages/{id}/follow-ups` | `{"question": str}` | **`201`** `FollowUp` |
 | POST | `/v1/words/lookup` | `{"word": str, "context": str}` | `WordCard` |
 | GET | `/v1/words` | — | `[SavedWord]`, newest first |
 | POST | `/v1/words` | `WordCard` + `{"context": str}` | **`201`** `SavedWord` · **`200`** with the existing entry if the word is already saved |
@@ -51,7 +54,7 @@ The contract between the iOS app (`app/`) and the backend (`backend/`). Interact
 ```
 User {
   name: str,                      // 1..40 chars
-  native_language: str,           // ISO 639-1 code: "ru", "kk", "uk", "en", "uz", ... Used for rules and translations.
+  native_language: str,           // "ru" or "en" in the app (any ISO 639-1 code is accepted). Used for rules, translations and hint ideas; see "Native language" below.
   level: "beginner" | "intermediate" | "upper_intermediate" | "advanced",
   interests: [topic_id],
   settings: {autoplay: bool, speech_rate: "slow" | "normal" | "fast"},   // defaults: true, "normal"
@@ -113,7 +116,7 @@ The response holds both messages. One AI call checks the learner's message and w
 
 **Idempotency and retries.** Sending the same `client_id` again in the same conversation returns the already stored pair. No new AI call is made and nothing is duplicated. On `502` nothing is stored, so "Not sent · Retry" can resend the same body. The model sees the last 20 messages of the conversation.
 
-Every key is always present. Keys that don't apply to a role are `null`, and `quick_replies` is `[]`.
+Every key is always present. Keys that don't apply to a role are `null`, and `quick_replies` and `follow_ups` are `[]`.
 
 ```
 Message {
@@ -126,9 +129,10 @@ Message {
   input: "text" | "voice" | null,
   client_id: str | null,
   correction: Correction | null,
+  follow_ups: [FollowUp],         // questions asked in Explain, oldest first; always present, [] by default (and for tutor)
 
   // tutor messages (null / [] for user)
-  translation: str | null,        // the tutor text in the learner's native language
+  translation: str | null,        // the tutor text in the learner's native language; null when native_language is "en"
   hint: Hint | null,              // "What to say?" for answering this message
   quick_replies: [str]            // 3 short English answers, only on a conversation's first message; otherwise []
 }
@@ -137,12 +141,19 @@ Correction {
   type: "none" | "fixed" | "translated",
   corrected_text: str,
   segments: [{type: "equal" | "del" | "ins", text: str}],
-  edits: [{from: str, to: str, category: str, rule: str}]
+  edits: [{from: str, to: str, category: str, rule: str}],
+  follow_up_suggestions: [str]   // 2 questions the learner may tap in Explain ("Still unsure?"), in the native language; [] unless type is "fixed"
+}
+
+FollowUp {
+  question: str,
+  answer: str,          // 2–5 sentences in the native language (plain English for "en"); may quote English examples
+  created_at: datetime
 }
 
 Hint {
   question: str,        // Chatty's question, restated simply (English)
-  ideas: [str],         // 2 short ideas of what to say (English)
+  ideas: [str],         // 2 short ideas of what to say, in the learner's native language
   phrases: [str],       // 3–4 useful phrases / sentence starters (English); tapping one inserts it
   example: str          // an example answer (English), at the learner's level
 }
@@ -151,8 +162,8 @@ Hint {
 **Correction types.** The server decides the type in code, not the model.
 
 - `none`: no mistakes, so show the "Perfect ✓" badge. `segments` is one `equal` segment with the original text, `corrected_text` equals `text`, and `edits` is `[]`. Capitalisation and punctuation changes alone don't count as mistakes: "i went home" is perfect.
-- `fixed`: there are mistakes. `segments` is a word-level diff of `text` → `corrected_text`. `edits` holds one card per change for Explain: `{"from": "want go", "to": "want to go", "category": "Infinitive", "rule": "После want нужен инфинитив с to."}`. `category` is a short English label (Tense, Articles, Nouns, Infinitive, -ed / -ing, Pronouns, Word order, Prepositions, Spelling, Word choice…). `rule` is one sentence in the learner's native language. `edits` can rarely be empty even though `segments` show changes.
-- `translated`: the learner didn't write in English. `corrected_text` is how to say it in English, `segments` is `[{"type": "del", "text": <original>}, {"type": "ins", "text": <English>}]`, and `edits` is `[]`. Chatty replies in English and invites them to try in English.
+- `fixed`: there are mistakes. `segments` is a word-level diff of `text` → `corrected_text`. `edits` holds one card per change for Explain: `{"from": "want go", "to": "want to go", "category": "Infinitive", "rule": "После want нужен инфинитив с to."}`. `category` is a short English label (Tense, Articles, Nouns, Infinitive, -ed / -ing, Pronouns, Word order, Prepositions, Spelling, Word choice…). `rule` is one sentence in the learner's native language. `follow_up_suggestions` holds 2 questions about these edits, e.g. "Когда говорить have visited?". `edits` can rarely be empty even though `segments` show changes.
+- `translated`: the learner didn't write in English. `corrected_text` is how to say it in English, `segments` is `[{"type": "del", "text": <original>}, {"type": "ins", "text": <English>}]`, `edits` is `[]` and `follow_up_suggestions` is `[]`. Chatty replies in English and invites them to try in English. Follow-up questions are still allowed.
 
 **Segments.** Tokens are whitespace-separated words, and adjacent tokens of the same type are merged. **The client joins segments with a single space.** `equal` segments keep the learner's own spelling, case and punctuation, and `del` + `ins` mark a replacement. Joining every non-`ins` segment rebuilds the original text, and joining every non-`del` segment gives the corrected sentence (up to punctuation the learner left out). Example:
 
@@ -170,6 +181,27 @@ Hint {
 ]
 ```
 
+### Follow-up questions (Explain → "Still unsure?")
+
+`POST /v1/messages/{id}/follow-ups` takes `{"question": str}` (trimmed, 1..300 chars) and returns `201 FollowUp`. `{id}` is a **user** message whose `correction.type` is `fixed` or `translated`.
+
+- One AI call. Chatty answers in the learner's native language, 2–5 sentences at their level. She knows the original text, the corrected text, the edits and the earlier questions about this message.
+- The Q&A is appended to the message's `follow_ups`, so `GET /v1/conversations/{id}` returns it and Explain can show the history when it is reopened.
+- `404 message_not_found`: unknown ID, a tutor message, or another device's message. `400 no_corrections`: the correction type is `none`. `400 follow_up_limit_reached`: 10 questions per message at most. `502 ai_unavailable`: nothing was stored, so retry.
+
+### Native language
+
+The app offers `ru` and `en`.
+
+| | `ru` (and any other non-English code) | `en` |
+|---|---|---|
+| `edits[].rule`, `follow_up_suggestions`, follow-up answers, `WordCard.note` | in that language | in simple, plain English |
+| `hint.ideas` | in that language | in English |
+| Tutor `translation` | the translation | `null` |
+| `WordCard.translation` | the translation for this context | a short synonym or a simple explanation in plain English |
+
+`hint.question`, `hint.phrases`, `hint.example` and `quick_replies` are always in English.
+
 ### Words
 
 ```
@@ -177,10 +209,10 @@ WordCard {
   word: str,              // dictionary form
   ipa: str,               // "/ˈtrævəl/"
   part_of_speech: str,    // "noun", "verb", …
-  translation: str,       // native language, for this context
+  translation: str,       // native language, for this context (for "en": a short synonym / simple explanation)
   definition: str,        // simple English, ≤15 words
   example: str,           // a new English example sentence
-  note: str | null        // native-language note when the meaning in context is tricky
+  note: str | null        // note in the native language (plain English for "en") when the meaning in context is tricky
 }
 SavedWord = WordCard + {id, context: str, created_at}
 ```

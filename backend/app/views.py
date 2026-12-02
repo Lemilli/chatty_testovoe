@@ -39,6 +39,7 @@ def message_view(doc: dict) -> Message:
         input=doc.get("input"),
         client_id=doc.get("client_id"),
         correction=doc.get("correction"),
+        follow_ups=doc.get("follow_ups") or [],
         translation=doc.get("translation"),
         hint=doc.get("hint"),
         quick_replies=doc.get("quick_replies") or [],

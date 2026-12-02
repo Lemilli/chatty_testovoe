@@ -98,7 +98,7 @@ class HomeScreen extends ConsumerWidget {
               crossAxisCount: 2,
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
-              mainAxisExtent: 104,
+              mainAxisExtent: 108,
             ),
             itemBuilder: (context, i) => _TopicTile(
               topic: topics[i],
@@ -340,7 +340,10 @@ class _TopicTile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(topic.subtitle, style: T.footnote.copyWith(color: c.text2), maxLines: 2, overflow: TextOverflow.ellipsis),
+              Expanded(
+                child: Text(topic.subtitle,
+                    style: T.footnote.copyWith(color: c.text2), maxLines: 2, overflow: TextOverflow.ellipsis),
+              ),
             ],
           ),
         ),

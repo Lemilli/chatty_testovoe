@@ -35,7 +35,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 class _ChatScreenState extends ConsumerState<ChatScreen> {
   late final ChatController _chat =
       ChatController(ref.read(apiProvider), conversationId: widget.conversationId, topicId: widget.topicId);
-  late final Tts _tts = ref.read(ttsProvider);
+  late final Tts _tts;
   final _text = TextEditingController();
   final _scroll = ScrollController();
   final _translated = <String>{};
@@ -48,6 +48,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _tts = ref.read(ttsProvider); // read once: ref is unusable in dispose()
     _scroll.addListener(() {
       final show = _scroll.hasClients && _scroll.offset > 240;
       if (show != _showJump) setState(() => _showJump = show);
@@ -496,7 +497,7 @@ class _Composer extends ConsumerStatefulWidget {
 }
 
 class _ComposerState extends ConsumerState<_Composer> {
-  late final Stt _stt = ref.read(sttProvider);
+  late final Stt _stt;
   bool _recording = false;
   bool _finishing = false;
   String _transcript = '';
@@ -508,6 +509,7 @@ class _ComposerState extends ConsumerState<_Composer> {
   @override
   void initState() {
     super.initState();
+    _stt = ref.read(sttProvider);
     widget.controller.addListener(_onText);
   }
 

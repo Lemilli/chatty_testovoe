@@ -159,7 +159,7 @@ class LevelCards extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Text(l.title, style: T.headline),
+                              Flexible(child: Text(l.title, style: T.headline)),
                               const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

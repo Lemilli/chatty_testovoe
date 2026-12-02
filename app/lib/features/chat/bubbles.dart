@@ -220,10 +220,11 @@ class UserBubble extends StatelessWidget {
             ],
           ),
           if (failed)
-            SizedBox(
-              height: 44,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text('Not sent', style: T.footnote.copyWith(color: c.danger, fontWeight: FontWeight.w600, fontSize: 14)),
                   Text('  ·  ', style: T.footnote.copyWith(color: c.text3)),

@@ -123,6 +123,12 @@ class ChattyApi {
     },
   );
 
+  /// Asks Chatty about the corrections in a user message. The Q&A is stored on the message.
+  Future<FollowUp> askFollowUp(String messageId, String question) => _call(
+    () => _dio.post('/v1/messages/$messageId/follow-ups', data: {'question': question}),
+    (d) => FollowUp.fromJson(d as Map<String, dynamic>),
+  );
+
   ({Conversation conversation, List<Message> messages}) _thread(dynamic d) {
     final m = d as Map<String, dynamic>;
     return (

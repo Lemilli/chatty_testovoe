@@ -63,14 +63,14 @@ class _TappableTextState extends State<TappableText> {
   }
 }
 
-const _tutorRadius = BorderRadius.only(
+const tutorRadius = BorderRadius.only(
   topLeft: Radius.circular(R.tail),
   topRight: Radius.circular(R.bubble),
   bottomLeft: Radius.circular(R.bubble),
   bottomRight: Radius.circular(R.bubble),
 );
 
-const _userRadius = BorderRadius.only(
+const userRadius = BorderRadius.only(
   topLeft: Radius.circular(R.bubble),
   topRight: Radius.circular(R.bubble),
   bottomLeft: Radius.circular(R.bubble),
@@ -115,7 +115,7 @@ class TutorBubble extends StatelessWidget {
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-                  decoration: BoxDecoration(color: c.fill, borderRadius: _tutorRadius),
+                  decoration: BoxDecoration(color: c.fill, borderRadius: tutorRadius),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -232,7 +232,7 @@ class UserBubble extends StatelessWidget {
                   opacity: failed ? 0.8 : 1,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-                    decoration: BoxDecoration(color: c.accentTint, borderRadius: _userRadius),
+                    decoration: BoxDecoration(color: c.accentTint, borderRadius: userRadius),
                     child: content,
                   ),
                 ),
@@ -328,7 +328,10 @@ class _TextAction extends StatelessWidget {
 
 /// "Chatty is thinking…" — avatar + three bouncing dots.
 class ThinkingBubble extends StatefulWidget {
-  const ThinkingBubble({super.key});
+  const ThinkingBubble({super.key, this.color});
+
+  /// Bubble color; the chat's tutor fill by default.
+  final Color? color;
 
   @override
   State<ThinkingBubble> createState() => _ThinkingBubbleState();
@@ -355,7 +358,7 @@ class _ThinkingBubbleState extends State<ThinkingBubble> with SingleTickerProvid
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(color: c.fill, borderRadius: _tutorRadius),
+            decoration: BoxDecoration(color: widget.color ?? c.fill, borderRadius: tutorRadius),
             child: AnimatedBuilder(
               animation: _ctl,
               builder: (context, _) => Row(

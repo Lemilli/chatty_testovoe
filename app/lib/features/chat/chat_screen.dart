@@ -123,6 +123,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         message: m,
         nativeLanguage: _user?.nativeLanguage ?? 'ru',
         onUse: (t) => _insert(t, replace: true),
+        onAsk: (q) => _chat.askFollowUp(m.id, q),
       ),
     );
   }

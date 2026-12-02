@@ -162,11 +162,20 @@ class Edit {
 enum CorrectionType { none, fixed, translated }
 
 class Correction {
-  const Correction({required this.type, required this.correctedText, required this.segments, required this.edits});
+  const Correction({
+    required this.type,
+    required this.correctedText,
+    required this.segments,
+    required this.edits,
+    this.followUpSuggestions = const [],
+  });
   final CorrectionType type;
   final String correctedText;
   final List<Segment> segments;
   final List<Edit> edits;
+
+  /// Questions the learner can tap in Explain ("Still unsure?"), in their native language.
+  final List<String> followUpSuggestions;
 
   bool get isPerfect => type == CorrectionType.none;
 
@@ -179,6 +188,20 @@ class Correction {
     correctedText: (j['corrected_text'] as String?) ?? '',
     segments: ((j['segments'] as List?) ?? const []).map((e) => Segment.fromJson(e as Map<String, dynamic>)).toList(),
     edits: ((j['edits'] as List?) ?? const []).map((e) => Edit.fromJson(e as Map<String, dynamic>)).toList(),
+    followUpSuggestions: _strings(j['follow_up_suggestions']),
+  );
+}
+
+/// A question the learner asked in Explain and Chatty's answer (in their native language).
+class FollowUp {
+  const FollowUp({required this.question, required this.answer, required this.createdAt});
+  final String question, answer;
+  final DateTime createdAt;
+
+  factory FollowUp.fromJson(Map<String, dynamic> j) => FollowUp(
+    question: (j['question'] as String?) ?? '',
+    answer: (j['answer'] as String?) ?? '',
+    createdAt: _date(j['created_at']),
   );
 }
 
@@ -211,6 +234,7 @@ class Message {
     this.translation,
     this.hint,
     this.quickReplies = const [],
+    this.followUps = const [],
     this.status = SendStatus.sent,
   });
 
@@ -224,6 +248,9 @@ class Message {
   final String? translation;
   final Hint? hint;
   final List<String> quickReplies;
+
+  /// Questions asked about this (user) message in Explain, oldest first.
+  final List<FollowUp> followUps;
   final SendStatus status;
 
   bool get isUser => role == MessageRole.user;
@@ -240,6 +267,9 @@ class Message {
     translation: (j['translation'] as String?)?.trim().isEmpty ?? true ? null : j['translation'] as String,
     hint: j['hint'] is Map<String, dynamic> ? Hint.fromJson(j['hint']) : null,
     quickReplies: _strings(j['quick_replies']),
+    followUps: ((j['follow_ups'] as List?) ?? const [])
+        .map((e) => FollowUp.fromJson(e as Map<String, dynamic>))
+        .toList(),
   );
 
   factory Message.pending({required String clientId, required String text, required String input}) => Message(
@@ -252,7 +282,9 @@ class Message {
     status: SendStatus.sending,
   );
 
-  Message withStatus(SendStatus s) => Message(
+  Message withStatus(SendStatus s) => copyWith(status: s);
+
+  Message copyWith({SendStatus? status, List<FollowUp>? followUps}) => Message(
     id: id,
     role: role,
     text: text,
@@ -263,7 +295,8 @@ class Message {
     translation: translation,
     hint: hint,
     quickReplies: quickReplies,
-    status: s,
+    followUps: followUps ?? this.followUps,
+    status: status ?? this.status,
   );
 }
 

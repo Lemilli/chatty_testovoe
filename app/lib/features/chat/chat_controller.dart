@@ -107,6 +107,18 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// Asks a follow-up question about a corrected message and keeps the answer on that message,
+  /// so Explain shows the history when it is opened again. Throws [ApiException].
+  Future<FollowUp> askFollowUp(String messageId, String question) async {
+    final answer = await _api.askFollowUp(messageId, question);
+    final i = messages.indexWhere((m) => m.id == messageId);
+    if (i >= 0) {
+      messages = [...messages]..[i] = messages[i].copyWith(followUps: [...messages[i].followUps, answer]);
+      _notify();
+    }
+    return answer;
+  }
+
   Future<void> deleteConversation() async {
     if (conversation != null) await _api.deleteConversation(conversation!.id);
   }

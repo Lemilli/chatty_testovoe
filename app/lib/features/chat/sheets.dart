@@ -9,108 +9,406 @@ import '../../core/providers.dart';
 import '../../core/speech.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'bubbles.dart';
 
-/// "Explanation": the corrected sentence + one card per change with the rule in the learner's language.
-class ExplainSheet extends StatelessWidget {
-  const ExplainSheet({super.key, required this.message, required this.nativeLanguage, required this.onUse});
+/// "Explanation": the corrected sentence + one card per change with the rule in the learner's language,
+/// then "Still unsure?": suggested questions, a free-form question field and the Q&A history.
+class ExplainSheet extends StatefulWidget {
+  const ExplainSheet({
+    super.key,
+    required this.message,
+    required this.nativeLanguage,
+    required this.onUse,
+    required this.onAsk,
+  });
   final Message message;
   final String nativeLanguage;
   final ValueChanged<String> onUse;
 
+  /// Asks Chatty a follow-up question about this message (throws [ApiException]).
+  final Future<FollowUp> Function(String question) onAsk;
+
+  /// The server keeps at most this many questions per message.
+  static const maxFollowUps = 10;
+
+  @override
+  State<ExplainSheet> createState() => _ExplainSheetState();
+}
+
+class _ExplainSheetState extends State<ExplainSheet> {
+  final _input = TextEditingController();
+  final _focus = FocusNode();
+  final _scroll = ScrollController();
+  late List<FollowUp> _followUps = widget.message.followUps;
+  String? _asking;
+  String? _error;
+  bool _limitReached = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _input.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _focus.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool get _atLimit => _limitReached || _followUps.length >= ExplainSheet.maxFollowUps;
+
+  Future<void> _ask(String text) async {
+    final question = text.trim();
+    if (question.isEmpty || _asking != null || _atLimit) return;
+    _focus.unfocus(); // give the answer the room the keyboard took
+    setState(() {
+      _asking = question;
+      _error = null;
+    });
+    _input.clear();
+    _scrollToEnd();
+    try {
+      final answer = await widget.onAsk(question);
+      if (!mounted) return;
+      setState(() {
+        _followUps = [..._followUps, answer];
+        _asking = null;
+      });
+      _scrollToEnd();
+    } catch (e) {
+      if (!mounted) return;
+      final s = context.s;
+      setState(() {
+        _asking = null;
+        if (e is ApiException && e.code == 'follow_up_limit_reached') {
+          _limitReached = true;
+        } else {
+          _error = s.error(e);
+          if (_input.text.isEmpty) _input.text = question; // nothing is lost: send again
+        }
+      });
+    }
+  }
+
+  void _scrollToEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.animateTo(
+        _scroll.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final corr = message.correction!;
+    final corr = widget.message.correction!;
     final translated = corr.type == CorrectionType.translated;
     final s = context.s;
-    final lang = s.languageName(nativeLanguage);
+    final lang = s.languageName(widget.nativeLanguage);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
 
-    return SheetFrame(
-      title: translated ? s.sayItInEnglish : s.explanation,
-      footer: translated
-          ? Row(
-              children: [
-                Expanded(
-                  child: _SecondaryButton(
-                    label: s.useThis,
-                    icon: CupertinoIcons.pencil,
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      onUse(corr.correctedText);
-                    },
-                  ),
+    final gotIt = GradientButton(label: s.gotIt, onPressed: () => Navigator.of(context).pop());
+    final footer = translated
+        ? Row(
+            children: [
+              Expanded(
+                child: _SecondaryButton(
+                  label: s.useThis,
+                  icon: CupertinoIcons.pencil,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    widget.onUse(corr.correctedText);
+                  },
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: GradientButton(label: s.gotIt, onPressed: () => Navigator.of(context).pop()),
-                ),
-              ],
-            )
-          : GradientButton(label: s.gotIt, onPressed: () => Navigator.of(context).pop()),
-      children: [
-        if (translated) ...[
-          SectionLabel(s.youWrote),
-          CardBox(
-            child: Text(message.text, style: T.body.copyWith(color: c.text2)),
-          ),
-          const SizedBox(height: 20),
-          SectionLabel(s.inEnglish),
-          CardBox(
-            child: Text(
-              corr.correctedText,
-              style: T.body.copyWith(fontWeight: FontWeight.w600, color: c.ins, height: 27 / 17),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(s.tryInEnglish, style: T.subhead.copyWith(color: c.text2)),
-          ),
-        ] else ...[
-          SectionLabel(s.yourMessageCorrected),
-          CardBox(child: DiffText(corr.segments)),
-          const SizedBox(height: 22),
-          SectionLabel(
-            s.whatChanged(corr.edits.length),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(CupertinoIcons.globe, size: 13, color: c.text3),
-                const SizedBox(width: 4),
-                Text(s.rulesIn(lang), style: T.footnote.copyWith(color: c.text3)),
-              ],
-            ),
-          ),
-          for (final e in corr.edits) ...[
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: gotIt),
+            ],
+          )
+        : gotIt;
+
+    final asked = {for (final f in _followUps) f.question, ?_asking};
+    final suggestions = corr.followUpSuggestions.where((q) => q.trim().isNotEmpty && !asked.contains(q)).toList();
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: SheetFrame(
+        title: translated ? s.sayItInEnglish : s.explanation,
+        controller: _scroll,
+        // While typing a question the keyboard needs the room; "Got it" comes back when it closes.
+        footer: keyboard > 0 ? null : footer,
+        children: [
+          if (translated) ...[
+            SectionLabel(s.youWrote),
             CardBox(
-              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Text(widget.message.text, style: T.body.copyWith(color: c.text2)),
+            ),
+            const SizedBox(height: 20),
+            SectionLabel(s.inEnglish),
+            CardBox(
+              child: Text(
+                corr.correctedText,
+                style: T.body.copyWith(fontWeight: FontWeight.w600, color: c.ins, height: 27 / 17),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(s.tryInEnglish, style: T.subhead.copyWith(color: c.text2)),
+            ),
+            const SizedBox(height: 10),
+          ] else ...[
+            SectionLabel(s.yourMessageCorrected),
+            CardBox(child: DiffText(corr.segments)),
+            const SizedBox(height: 22),
+            SectionLabel(
+              s.whatChanged(corr.edits.length),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: _EditLine(edit: e)),
-                      if (e.category.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                          decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(R.tag)),
-                          child: Text(e.category, style: T.caption.copyWith(color: c.text2, fontSize: 11)),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (e.rule.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(e.rule, style: T.subhead.copyWith(color: c.text2)),
-                  ],
+                  Icon(CupertinoIcons.globe, size: 13, color: c.text3),
+                  const SizedBox(width: 4),
+                  Text(s.rulesIn(lang), style: T.footnote.copyWith(color: c.text3)),
                 ],
               ),
             ),
-            const SizedBox(height: 10),
+            for (final e in corr.edits) ...[
+              CardBox(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: _EditLine(edit: e)),
+                        if (e.category.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(R.tag)),
+                            child: Text(e.category, style: T.caption.copyWith(color: c.text2, fontSize: 11)),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (e.rule.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(e.rule, style: T.subhead.copyWith(color: c.text2)),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+
+          // --- Still unsure? ---
+          const SizedBox(height: 6),
+          SectionLabel(s.stillUnsure),
+          for (final f in _followUps) ...[
+            _QuestionBubble(f.question),
+            const SizedBox(height: 8),
+            _AnswerBubble(f.answer),
+            const SizedBox(height: 14),
+          ],
+          if (_asking != null) ...[
+            _QuestionBubble(_asking!),
+            const SizedBox(height: 8),
+            ThinkingBubble(color: c.surface),
+            const SizedBox(height: 14),
+          ],
+          if (_atLimit)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Text(s.followUpLimit, style: T.subhead.copyWith(color: c.text3)),
+            )
+          else ...[
+            if (_asking == null && suggestions.isNotEmpty) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [for (final q in suggestions) _SuggestionChip(q, onTap: () => _ask(q))],
+              ),
+              const SizedBox(height: 10),
+            ],
+            _QuestionField(
+              controller: _input,
+              focusNode: _focus,
+              enabled: _asking == null,
+              onSend: () => _ask(_input.text),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(_error!, style: T.footnote.copyWith(color: c.danger)),
+              ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _QuestionBubble extends StatelessWidget {
+  const _QuestionBubble(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(color: c.accentTint, borderRadius: userRadius),
+          child: Text(text, style: T.body.copyWith(height: 23 / 17)),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnswerBubble extends StatelessWidget {
+  const _AnswerBubble(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const ChattyAvatar(size: 28),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(color: c.surface, borderRadius: tutorRadius, boxShadow: c.e1),
+            child: SelectableText(
+              text,
+              style: T.body.copyWith(color: c.text, height: 24 / 17),
+            ),
+          ),
+        ),
+        const SizedBox(width: 24),
+      ],
+    );
+  }
+}
+
+class _SuggestionChip extends StatelessWidget {
+  const _SuggestionChip(this.text, {required this.onTap});
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: c.sep),
+          ),
+          child: Text(
+            text,
+            style: T.subhead.copyWith(fontWeight: FontWeight.w500, color: c.text),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuestionField extends StatelessWidget {
+  const _QuestionField({
+    required this.controller,
+    required this.focusNode,
+    required this.enabled,
+    required this.onSend,
+  });
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool enabled;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final s = context.s;
+    final canSend = enabled && controller.text.trim().isNotEmpty;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: c.sep),
+            ),
+            child: TextField(
+              controller: controller,
+              focusNode: focusNode,
+              enabled: enabled,
+              minLines: 1,
+              maxLines: 4,
+              maxLength: 300,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.send,
+              // Reveal the whole pill (and the list's bottom padding) above the keyboard, not just the caret.
+              scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+              onSubmitted: (_) => onSend(),
+              style: T.body.copyWith(color: c.text, height: 22 / 17),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                counterText: '',
+                contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                hintText: s.askFollowUp,
+                hintStyle: T.body.copyWith(color: c.text3, height: 22 / 17),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Semantics(
+          button: true,
+          enabled: canSend,
+          label: s.send,
+          child: GestureDetector(
+            onTap: canSend ? onSend : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: canSend ? null : c.fill2,
+                gradient: canSend ? ChattyColors.gradient : null,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(CupertinoIcons.arrow_up, size: 20, color: canSend ? Colors.white : c.text3),
+            ),
+          ),
+        ),
       ],
     );
   }

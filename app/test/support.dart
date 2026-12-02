@@ -100,6 +100,7 @@ class FakeApi implements ChattyApi {
                 edits: [
                   Edit(from: 'visit', to: 'visited', category: 'Tense', rule: 'Прошлое лето — нужен Past Simple.'),
                 ],
+                followUpSuggestions: ['Когда говорить visited?', 'Ещё примеры Past Simple'],
               ),
       ),
       tutor: Message(
@@ -109,6 +110,22 @@ class FakeApi implements ChattyApi {
         createdAt: DateTime.now(),
         translation: 'Турция звучит потрясающе!',
       ),
+    );
+  }
+
+  int followUps = 0;
+  bool followUpFails = false;
+
+  @override
+  Future<FollowUp> askFollowUp(String messageId, String question) async {
+    followUps++;
+    if (followUpFails) {
+      throw const ApiException('ai unavailable', kind: ApiErrorKind.ai, code: 'ai_unavailable', status: 502);
+    }
+    return FollowUp(
+      question: question,
+      answer: 'Ответ $followUps: прошлое лето закончилось.',
+      createdAt: DateTime.now(),
     );
   }
 

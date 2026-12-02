@@ -1,6 +1,7 @@
 import 'package:chatty/core/models.dart';
 import 'package:chatty/core/providers.dart';
 import 'package:chatty/features/chat/chat_screen.dart';
+import 'package:chatty/features/chat/sheets.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +90,73 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Send'));
     await settle(tester, 15);
     expect(find.text('Perfect'), findsOneWidget);
+  });
+
+  testWidgets('Explain answers follow-up questions and keeps them for next time', (tester) async {
+    final api = FakeApi()
+      ..user = const User(
+        name: 'Alibek',
+        nativeLanguage: 'ru',
+        level: Level.intermediate,
+        interests: ['travel'],
+        settings: UserSettings(),
+      );
+    final container = await pumpApp(tester, api);
+    await container.read(profileProvider.notifier).create(api.user!);
+    await settle(tester);
+    await tester.tap(find.text('Free talk'));
+    await settle(tester, 15);
+    await tester.enterText(find.byType(TextField), 'I visit Turkey last summer.');
+    await settle(tester, 2);
+    await tester.tap(find.bySemanticsLabel('Send'));
+    await settle(tester, 15);
+    await tester.tap(find.text('Explain'));
+    await settle(tester, 10);
+
+    final sheet = find.byType(ExplainSheet);
+    final field = find.descendant(of: sheet, matching: find.byType(TextField));
+    expect(find.text('STILL UNSURE?'), findsOneWidget);
+
+    // A suggested question: asked in one tap, then it leaves the suggestions.
+    await tester.tap(find.text('Когда говорить visited?'));
+    await settle(tester, 10);
+    expect(find.text('Ответ 1: прошлое лето закончилось.'), findsOneWidget);
+    expect(find.text('Когда говорить visited?'), findsOneWidget); // now only as the asked question
+    expect(find.text('Ещё примеры Past Simple'), findsOneWidget);
+
+    // Own question; the AI fails → the error shows and the question stays in the field.
+    api.followUpFails = true;
+    await tester.enterText(field, 'Почему не was visit?');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await settle(tester, 10);
+    expect(find.text('Chatty can’t answer right now. Please try again in a moment.'), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, 'Почему не was visit?');
+
+    api.followUpFails = false;
+    await tester.tap(find.descendant(of: sheet, matching: find.byIcon(CupertinoIcons.arrow_up)));
+    await settle(tester, 10);
+    expect(find.text('Ответ 3: прошлое лето закончилось.'), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+
+    // With the keyboard up, "Got it" makes room and the field stays above the keyboard.
+    await tester.showKeyboard(field);
+    await settle(tester, 2);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336 * 3); // the keyboard slides in after focus
+    await settle(tester, 6);
+    expect(find.text('Got it'), findsNothing);
+    // (The test font is wider than SF, so the placeholder wraps; check the first line, where the caret is.)
+    expect(tester.getRect(field).top + 44, lessThanOrEqualTo(852 - 336));
+    tester.view.resetViewInsets();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(tester, 6);
+
+    // Reopened later, Explain shows the whole conversation about this message.
+    await tester.tap(find.text('Got it'));
+    await settle(tester, 10);
+    await tester.tap(find.text('Explain'));
+    await settle(tester, 10);
+    expect(find.text('Почему не was visit?'), findsOneWidget);
+    expect(find.text('Ответ 3: прошлое лето закончилось.'), findsOneWidget);
   });
 
   testWidgets('offline send shows the banner and Retry delivers the same message', (tester) async {

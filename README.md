@@ -70,4 +70,51 @@ MONGODB_URL=mongodb://localhost:27017 .venv/bin/pytest
 
 ## iOS app
 
-_TODO: the Flutter app section._
+Requires Xcode with an iOS simulator, Flutter 3.x and CocoaPods (tested on Flutter 3.47, iPhone 16 simulator, iOS 18).
+
+Start the backend first (see above), then:
+
+```bash
+cd app && flutter run
+```
+
+The simulator reaches the API at `http://localhost:8000`. On a real iPhone, point the app at your Mac:
+
+```bash
+cd app && flutter run --dart-define=API_URL=http://<your-mac-ip>:8000
+```
+
+Run the widget tests (in-memory API, no backend needed):
+
+```bash
+cd app && flutter test
+```
+
+### What's inside
+
+- **Onboarding:** name, native language (asked explicitly, never guessed from the phone's locale), level with "sounds like" examples, interests. Then Chatty opens the first conversation on your first interest.
+- **Chat:**
+  - corrections inside your own bubble (removed words struck through in red, added words in green);
+  - **Explain** sheet with "from → to" cards and the rule in your language;
+  - **What to say?** with ideas, tappable phrases and an example answer;
+  - inline **Translate**, **Play** (text-to-speech), tap any word for a word card and save it to **Words**.
+- **Voice input:** Apple's speech recognizer. The recognized text lands in the message field so you can fix it before sending.
+- **Reactions:** Chatty's real animated stickers (Lottie) — waving at the start of a chat, a thumbs-up for a message with no mistakes.
+- **Home:** streak, words today, accuracy; continue the last chat, free talk, 12 topics where Chatty starts the conversation, recent chats (swipe to delete).
+- **Settings:** profile, level, interests, auto-play and speech speed, reset progress. Light and dark themes.
+- **Failure handling:**
+  - a message that fails to send stays in the chat with **Retry** (same `client_id`, so the server never answers twice);
+  - an offline banner;
+  - errors shown with a "Try again" button.
+
+### Structure
+
+```
+app/lib/
+  core/       theme tokens (from the design file), API client, models, providers, speech, shared widgets
+  features/   onboarding, home (tabs), chat (screen, controller, bubbles, sheets), words, settings
+app/assets/   Chatty's stickers (.tgs = gzipped Lottie) and avatar
+```
+
+State is managed with Riverpod; the models are hand-written (no code generation).
+

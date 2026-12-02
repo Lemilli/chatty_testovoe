@@ -4,6 +4,9 @@ openai_api_key.txt
 .env
 .env.*
 !.env.example
+# the key file as it is sent to a reviewer (start.sh renames it to .env)
+env.txt
+env
 
 # --- OS / editors ---
 .DS_Store

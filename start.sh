@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Chatty Alibek: запуск всего одной командой на Mac.
 #
-#   ./start.sh
+#   bash start.sh   (или ./start.sh)
 #
 # 1. проверяет Docker, Flutter, Xcode и файл .env с ключом OpenAI;
 # 2. запускает сервер и MongoDB в Docker и ждёт, пока API ответит;
@@ -28,15 +28,15 @@ if [[ ! -f .env ]]; then
     fi
   done
 fi
-[[ -f .env ]] || fail "Нет файла .env. Положите присланный .env рядом с этим скриптом (или: cp .env.example .env и впишите OPENAI_API_KEY)."
+[[ -f .env ]] || fail "Нет файла с ключом. Положите присланный env.txt (или .env) в папку проекта, рядом с start.sh, и запустите ещё раз."
 grep -qE '^OPENAI_API_KEY=.+' .env || fail "В .env нет значения OPENAI_API_KEY."
 
 # --- Инструменты ---
 command -v docker >/dev/null || fail "Не установлен Docker: https://www.docker.com/products/docker-desktop/"
-docker info >/dev/null 2>&1 || fail "Docker не запущен. Откройте Docker Desktop и запустите ./start.sh ещё раз."
-command -v flutter >/dev/null || fail "Не установлен Flutter: https://docs.flutter.dev/get-started/install/macos/mobile-ios"
-command -v xcrun >/dev/null || fail "Не установлен Xcode (App Store) с симулятором iOS."
-command -v pod >/dev/null || fail "Не установлен CocoaPods: brew install cocoapods"
+docker info >/dev/null 2>&1 || fail "Docker не запущен. Откройте Docker Desktop, подождите, пока кит в строке меню перестанет двигаться, и запустите ещё раз."
+command -v flutter >/dev/null || fail "Не установлен Flutter. В Терминале: brew install --cask flutter (подробнее — в README)."
+xcrun simctl list devices >/dev/null 2>&1 || fail "Не установлен Xcode (или он ни разу не открывался). Поставьте его из App Store и откройте один раз (подробнее — в README)."
+command -v pod >/dev/null || fail "Не установлен CocoaPods. В Терминале: brew install cocoapods"
 
 # --- Сервер ---
 echo "• Запускаю сервер и базу (в первый раз — пара минут)…"

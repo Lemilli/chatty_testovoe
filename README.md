@@ -9,34 +9,67 @@ app/       iOS-приложение (Flutter)
 backend/   сервер: FastAPI + MongoDB + OpenAI
 docs/      контракт API
 tool/      скрипты: тест голосового ввода, сброс симулятора для демо
-start.sh   запуск всего одной командой
+start.sh   запуск сервера и приложения одной командой
 ```
 
 ## Как запустить
 
-Нужен Mac с [Docker Desktop](https://www.docker.com/products/docker-desktop/), Xcode (с симулятором iOS), [Flutter](https://docs.flutter.dev/get-started/install/macos/mobile-ios) и CocoaPods (`brew install cocoapods`).
+### Как это устроено
 
-1. Скачайте репозиторий:
+- Проект состоит из двух частей. **Сервер** — «мозг»: он общается с ChatGPT (OpenAI) и хранит разговоры. **Приложение для iPhone** открывается в симуляторе iPhone прямо на Mac.
+- **Обе части запускает одна команда** — `bash start.sh`. Она сама проверит, всё ли установлено, включит сервер, откроет симулятор iPhone и поставит туда приложение.
+- **Файл с ключом** (`env.txt` или `.env`) — это пароль от ChatGPT, без него Chatty не сможет отвечать. Он секретный, поэтому его нет на GitHub: его присылают отдельно, вместе со ссылкой.
+
+### Установить один раз
+
+Нужен Mac. Всё ниже бесплатно; дольше всего качается Xcode.
+
+1. **Xcode** — из [App Store](https://apps.apple.com/app/xcode/id497799835). После установки откройте его один раз, согласитесь с условиями и поставьте симулятор iOS: Xcode → Settings → Components → iOS.
+2. **Docker Desktop** — с [docker.com](https://www.docker.com/products/docker-desktop/). Установите и откройте: в строке меню наверху появится значок кита.
+3. **Homebrew** — «магазин» программ для Терминала. Откройте приложение «Терминал» и вставьте команду с сайта [brew.sh](https://brew.sh):
 
    ```bash
-   git clone https://github.com/Lemilli/chatty_testovoe.git && cd chatty_testovoe
+   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
    ```
 
-2. Положите присланный файл `.env` с ключом OpenAI в эту папку, рядом с `start.sh`. Если файл пришёл как `env` или `env.txt`, ничего страшного: скрипт сам его переименует.
+   В конце установщик напишет **Next steps** с двумя-тремя командами — выполните их, иначе Терминал не увидит Homebrew.
 
-3. Запустите Docker Desktop, затем:
+4. **Flutter и CocoaPods** — две команды в Терминале:
 
    ```bash
-   ./start.sh
+   brew install --cask flutter
    ```
 
-   Скрипт поднимет сервер и базу в Docker, откроет симулятор iPhone и установит приложение. Первый запуск занимает несколько минут: скачиваются зависимости и собирается приложение. Если чего-то не хватает, скрипт скажет, что именно.
+   ```bash
+   brew install cocoapods
+   ```
 
-На главном экране iPhone приложение называется **Chatty Alibek**. Остановить приложение — `q` в терминале, сервер — `docker compose down`.
+### Запустить
+
+1. Скачайте проект: на [странице репозитория](https://github.com/Lemilli/chatty_testovoe) зелёная кнопка **Code** → **Download ZIP**, затем распакуйте архив.
+2. Положите присланный файл с ключом (`env.txt` или `.env`) в распакованную папку проекта.
+3. Откройте **Docker Desktop** и подождите, пока кит в строке меню перестанет двигаться.
+4. Откройте **Терминал**, напечатайте `cd` и пробел, перетащите папку проекта в окно Терминала и нажмите Enter.
+5. Вставьте команду и нажмите Enter:
+
+   ```bash
+   bash start.sh
+   ```
+
+   В первый раз всё займёт 5–10 минут: скачиваются компоненты и собирается приложение. Когда в симуляторе откроется **Chatty Alibek**, всё готово. Окно Терминала не закрывайте, пока пользуетесь приложением.
+
+**Остановить:** в Терминале нажмите `q`, Docker Desktop можно закрыть. **Запустить снова:** шаги 3–5; второй раз всё займёт меньше минуты.
+
+**Если что-то пошло не так**, скрипт скажет, чего не хватает и где это взять. Установите и запустите `bash start.sh` ещё раз. Если Flutter жалуется на Xcode, выполните:
+
+```bash
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer && sudo xcodebuild -runFirstLaunch
+```
 
 <details>
-<summary>Запуск вручную, свой ключ, настоящий iPhone</summary>
+<summary>Для разработчиков: запуск вручную, свой ключ, настоящий iPhone</summary>
 
+- Клонировать: `git clone https://github.com/Lemilli/chatty_testovoe.git`
 - Свой ключ OpenAI: `cp .env.example .env` и впишите `OPENAI_API_KEY=sk-…`.
 - Сервер и база: `docker compose up --build`. API — http://localhost:8000, документация — http://localhost:8000/docs.
 - Приложение в другом окне терминала: `cd app && flutter run`.

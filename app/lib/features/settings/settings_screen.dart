@@ -7,7 +7,9 @@ import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../core/voice.dart';
 import '../../core/widgets.dart';
+import '../shared/mic_access.dart';
 import '../shared/pickers.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -149,6 +151,7 @@ class SettingsScreen extends ConsumerWidget {
           SectionLabel(l.voice),
           GroupedList(
             children: [
+              const _MicRow(),
               ListRow(
                 icon: CupertinoIcons.speaker_2_fill,
                 title: l.autoplay,
@@ -254,6 +257,69 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Microphone + speech recognition status, kept current when the learner comes back from iOS Settings.
+/// Not set up → asks iOS now; off or restricted → explains how to turn it on; on → opens Settings.
+class _MicRow extends ConsumerStatefulWidget {
+  const _MicRow();
+
+  @override
+  ConsumerState<_MicRow> createState() => _MicRowState();
+}
+
+class _MicRowState extends ConsumerState<_MicRow> with WidgetsBindingObserver {
+  late final SpeechInput _input = ref.read(speechInputProvider);
+  MicAccess? _access;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final a = await _input.access();
+    if (mounted) setState(() => _access = a);
+  }
+
+  Future<void> _onTap() async {
+    switch (_access) {
+      case MicAccess.notAsked:
+        await _input.ensureReady();
+        await _refresh();
+      case MicAccess.denied || MicAccess.restricted:
+        await showMicAccessSheet(context, access: _access!, input: _input);
+      case MicAccess.granted || null:
+        await _input.openSettings();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _access;
+    return ListRow(
+      icon: a == MicAccess.denied || a == MicAccess.restricted
+          ? CupertinoIcons.mic_slash_fill
+          : CupertinoIcons.mic_fill,
+      title: context.s.microphone,
+      value: a == null ? '' : context.s.micStatus(a),
+      chevron: true,
+      onTap: _onTap,
     );
   }
 }

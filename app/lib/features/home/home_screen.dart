@@ -206,18 +206,89 @@ class _StatsCard extends StatelessWidget {
       ),
     );
     Widget divider() => Container(width: 0.5, height: 32, color: c.sep);
-    return CardBox(
-      padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
-      child: Row(
-        children: [
-          const Sticker('love', size: 64, semanticLabel: 'Chatty holding a heart'),
-          cell(s == null ? '—' : '${s.streakDays}', l.dayStreak, icon: CupertinoIcons.flame_fill),
-          divider(),
-          cell(s == null ? '—' : '${s.wordsToday}', l.wordsToday),
-          divider(),
-          cell(s?.accuracy == null || s!.messagesTotal == 0 ? '—' : '${(s.accuracy! * 100).round()}%', l.accuracy),
-        ],
+    return Semantics(
+      button: true,
+      label: l.yourProgress,
+      child: GestureDetector(
+        onTap: () => showChattySheet(context, builder: (_) => _ProgressSheet(stats: s)),
+        child: Stack(
+          children: [
+            CardBox(
+              padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+              child: Row(
+                children: [
+                  const Sticker('love', size: 64, semanticLabel: 'Chatty holding a heart'),
+                  cell(s == null ? '—' : '${s.streakDays}', l.dayStreak, icon: CupertinoIcons.flame_fill),
+                  divider(),
+                  cell(s == null ? '—' : '${s.wordsToday}', l.wordsToday),
+                  divider(),
+                  cell(_accuracy(s), l.accuracy),
+                ],
+              ),
+            ),
+            // Tells that the numbers can be tapped for an explanation.
+            Positioned(top: 8, right: 9, child: Icon(CupertinoIcons.info_circle, size: 15, color: c.text3)),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+String _accuracy(Stats? s) => s?.accuracy == null || s!.messagesTotal == 0 ? '—' : '${(s.accuracy! * 100).round()}%';
+
+/// What each number on the stats card means, with the learner's own values.
+class _ProgressSheet extends StatelessWidget {
+  const _ProgressSheet({required this.stats});
+  final Stats? stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final l = context.s;
+    final s = stats;
+    final accuracy = _accuracy(s);
+    Widget row(String value, String label, String about, {IconData? icon}) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: CardBox(
+        padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 92,
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (icon != null) ...[Icon(icon, size: 16, color: c.accent), const SizedBox(width: 3)],
+                      Text(value, style: T.title2.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                    ],
+                  ),
+                  Text(
+                    label,
+                    style: T.footnote.copyWith(color: c.text2, fontSize: 12),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(about, style: T.subhead.copyWith(color: c.text2)),
+            ),
+          ],
+        ),
+      ),
+    );
+    return SheetFrame(
+      title: l.yourProgress,
+      children: [
+        row(s == null ? '—' : '${s.streakDays}', l.dayStreak, l.streakAbout, icon: CupertinoIcons.flame_fill),
+        row(s == null ? '—' : '${s.wordsToday}', l.wordsToday, l.wordsTodayAbout),
+        row(accuracy, l.accuracy, accuracy == '—' ? '${l.accuracyAbout} ${l.accuracyEmpty}' : l.accuracyAbout),
+      ],
     );
   }
 }

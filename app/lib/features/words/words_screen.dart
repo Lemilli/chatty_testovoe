@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../core/speech.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../chat/sheets.dart';
 
 class WordsScreen extends ConsumerStatefulWidget {
   const WordsScreen({super.key});
@@ -189,49 +190,57 @@ class _WordRow extends ConsumerWidget {
       onDismissed: (_) => ref.read(wordsProvider.notifier).remove(word).catchError((Object e) {
         if (context.mounted) showToast(context, context.s.error(e));
       }),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: word.card.word,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        if (word.card.translation.isNotEmpty)
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showChattySheet(context, maxHeightFactor: 0.85, builder: (_) => WordSheet.saved(word)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
                           TextSpan(
-                            text: ' · ${word.card.translation}',
-                            style: TextStyle(color: c.text2),
+                            text: word.card.word,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                      ],
-                    ),
-                    style: T.body.copyWith(height: 22 / 17),
-                  ),
-                  if (word.context.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        '“${word.context}”',
-                        style: T.footnote.copyWith(color: c.text3),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                          if (word.card.translation.isNotEmpty)
+                            TextSpan(
+                              text: ' · ${word.card.translation}',
+                              style: TextStyle(color: c.text2),
+                            ),
+                        ],
                       ),
+                      style: T.body.copyWith(height: 22 / 17),
                     ),
-                ],
+                    if (word.context.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          '“${word.context}”',
+                          style: T.footnote.copyWith(color: c.text3),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: context.s.pronounce,
-              onPressed: () => ref.read(ttsProvider).toggle('word-${word.id}', word.card.word, rate),
-              icon: Icon(playing ? CupertinoIcons.speaker_3_fill : CupertinoIcons.speaker_2, size: 20, color: c.accent),
-            ),
-          ],
+              IconButton(
+                tooltip: context.s.pronounce,
+                onPressed: () => ref.read(ttsProvider).toggle('word-${word.id}', word.card.word, rate),
+                icon: Icon(
+                  playing ? CupertinoIcons.speaker_3_fill : CupertinoIcons.speaker_2,
+                  size: 20,
+                  color: c.accent,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

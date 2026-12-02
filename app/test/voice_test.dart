@@ -15,8 +15,8 @@ const _user = User(
 );
 
 /// Opens a free-talk chat with the scripted recognizer installed.
-Future<FakeSpeechInput> openChat(WidgetTester tester, FakeApi api) async {
-  final speech = FakeSpeechInput();
+Future<FakeSpeechInput> openChat(WidgetTester tester, FakeApi api, {FakeSpeechInput? speech}) async {
+  speech ??= FakeSpeechInput();
   api.user = _user;
   final container = await pumpApp(tester, api, speech: speech);
   await container.read(profileProvider.notifier).create(_user);
@@ -77,12 +77,23 @@ void main() {
     });
 
     test('permission denied never starts the recognizer', () async {
-      final input = FakeSpeechInput()..permitted = false;
+      final input = FakeSpeechInput()
+        ..permitted = false
+        ..accessStatus = MicAccess.denied;
       final failures = <VoiceFailure>[];
       final rec = VoiceRecorder(input, onTranscript: (_) {}, onFailure: failures.add);
       await rec.start();
       expect(input.starts, 0);
       expect(failures, [VoiceFailure.permission]);
+      rec.dispose();
+    });
+
+    test('allowed but the recognizer still can’t start → "unavailable", not a permission problem', () async {
+      final input = FakeSpeechInput()..permitted = false; // access stays granted (e.g. Dictation is off)
+      final failures = <VoiceFailure>[];
+      final rec = VoiceRecorder(input, onTranscript: (_) {}, onFailure: failures.add);
+      await rec.start();
+      expect(failures, [VoiceFailure.unavailable]);
       rec.dispose();
     });
   });
@@ -154,5 +165,93 @@ void main() {
 
     expect(find.text('Listening…'), findsNothing);
     expect(find.widgetWithText(TextField, 'My favorite was baklava'), findsOneWidget);
+  });
+
+  group('microphone permission', () {
+    Finder micOff() => find.bySemanticsLabel('Microphone is off');
+
+    testWidgets('first tap asks; “Don’t Allow” → a gentle note, the mic shows it’s off, the next tap explains', (
+      tester,
+    ) async {
+      final speech = FakeSpeechInput()
+        ..accessStatus = MicAccess.notAsked
+        ..permitted = false;
+      await openChat(tester, FakeApi(), speech: speech);
+
+      await tester.tap(mic);
+      await settle(tester, 4);
+      expect(speech.prompts, 1, reason: 'iOS asks on the first tap, in context');
+      expect(speech.starts, 0);
+      expect(find.textContaining('No problem, you can type.'), findsOneWidget);
+      expect(find.text('Turn on the microphone'), findsNothing, reason: 'no lecture right after saying no');
+      expect(micOff(), findsOneWidget);
+      // The note floats above the composer, so the mic stays tappable while it's shown.
+      final toast = find.descendant(of: find.byType(SnackBar), matching: find.byType(Material)).first;
+      expect(tester.getRect(toast).bottom, lessThanOrEqualTo(tester.getRect(micOff()).top));
+
+      await tester.tap(micOff());
+      await settle(tester, 6);
+      expect(speech.prompts, 1, reason: 'iOS never asks twice');
+      expect(find.text('Turn on the microphone'), findsOneWidget);
+      expect(find.text('Turn on Microphone and Speech Recognition.'), findsOneWidget);
+      await tester.tap(find.text('Open Settings'));
+      await settle(tester, 6);
+      expect(speech.settingsOpened, 1);
+      expect(find.text('Turn on the microphone'), findsNothing);
+
+      // Back from Settings with both switches on.
+      speech
+        ..accessStatus = MicAccess.granted
+        ..permitted = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester, 4);
+      expect(find.text('The microphone is on — tap it to talk.'), findsOneWidget);
+      await tester.tap(mic);
+      await settle(tester, 3);
+      expect(find.text('Listening…'), findsOneWidget);
+    });
+
+    testWidgets('restricted by Screen Time: explained, nothing to open, “Type instead” focuses the field', (
+      tester,
+    ) async {
+      final speech = FakeSpeechInput()..accessStatus = MicAccess.restricted;
+      await openChat(tester, FakeApi(), speech: speech);
+      expect(micOff(), findsOneWidget);
+
+      await tester.tap(micOff());
+      await settle(tester, 6);
+      expect(find.text('Microphone is restricted'), findsOneWidget);
+      expect(find.text('Open Settings'), findsNothing);
+      await tester.tap(find.text('Type instead'));
+      await settle(tester, 6);
+      expect(speech.starts, 0);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.focusNode!.hasFocus, isTrue);
+    });
+
+    testWidgets('Settings shows the microphone state and leads to the same explanation', (tester) async {
+      final speech = FakeSpeechInput()..accessStatus = MicAccess.denied;
+      final api = FakeApi()..user = _user;
+      final container = await pumpApp(tester, api, speech: speech);
+      await container.read(profileProvider.notifier).create(_user);
+      await settle(tester);
+      await tester.tap(find.text('Settings'));
+      await settle(tester, 8);
+      await tester.scrollUntilVisible(find.text('Microphone'), 200, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Off'), findsOneWidget);
+
+      await tester.tap(find.text('Microphone'));
+      await settle(tester, 6);
+      await tester.tap(find.text('Open Settings'));
+      await settle(tester, 6);
+      expect(speech.settingsOpened, 1);
+
+      speech.accessStatus = MicAccess.granted;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester, 4);
+      expect(find.text('On'), findsOneWidget);
+    });
   });
 }

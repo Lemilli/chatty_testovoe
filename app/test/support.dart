@@ -135,8 +135,13 @@ class FakeApi implements ChattyApi {
   @override
   Future<List<Conversation>> getConversations() async => [conv('travel')];
 
+  List<SavedWord> words = [];
+
   @override
-  Future<List<SavedWord>> getWords() async => const [];
+  Future<List<SavedWord>> getWords() async => [...words];
+
+  @override
+  Future<void> deleteWord(String id) async => words.removeWhere((w) => w.id == id);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
@@ -190,8 +195,26 @@ class FakeSpeechInput implements SpeechInput {
   /// Emitted right after start() — by default the mic opens immediately.
   List<VoiceEvent> onStart = const [VoiceListening()];
 
+  /// What iOS would report. Answering the prompt (ensureReady while [MicAccess.notAsked]) moves it
+  /// to granted or denied depending on [permitted].
+  MicAccess accessStatus = MicAccess.granted;
+  int settingsOpened = 0;
+  int prompts = 0;
+
   @override
-  Future<bool> ensureReady() async => permitted;
+  Future<MicAccess> access() async => accessStatus;
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
+
+  @override
+  Future<bool> ensureReady() async {
+    if (accessStatus == MicAccess.notAsked) {
+      prompts++;
+      accessStatus = permitted ? MicAccess.granted : MicAccess.denied;
+    }
+    return accessStatus == MicAccess.granted && permitted;
+  }
 
   @override
   Future<void> start(void Function(VoiceEvent) onEvent) async {

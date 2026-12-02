@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
@@ -55,8 +56,29 @@ enum VoiceFailure {
   unavailable,
 }
 
+/// Whether Chatty may use the microphone and speech recognition (voice input needs both).
+enum MicAccess {
+  /// Both allowed.
+  granted,
+
+  /// Not asked yet: tapping the mic shows the iOS prompts.
+  notAsked,
+
+  /// The learner said no to one of them. iOS never asks twice; only Settings can turn it back on.
+  denied,
+
+  /// Blocked by Screen Time or a device profile. The learner can't change it from the app.
+  restricted,
+}
+
 /// A speech recognizer. Real one: Apple Speech via `speech_to_text`. Tests use a scripted fake.
 abstract class SpeechInput {
+  /// The current permission state, without prompting.
+  Future<MicAccess> access();
+
+  /// Opens Chatty's page in iOS Settings, where the microphone and speech recognition can be turned on.
+  Future<void> openSettings();
+
   /// Asks for permissions on first use. False = denied or unavailable.
   Future<bool> ensureReady();
 
@@ -77,6 +99,25 @@ class AppleSpeechInput implements SpeechInput {
   Completer<void>? _listening;
   Completer<void>? _stopped;
   bool _doneSent = false;
+
+  @override
+  Future<MicAccess> access() async {
+    try {
+      // On iOS `denied` means "not asked yet"; a refusal is `permanentlyDenied`.
+      final all = [await Permission.microphone.status, await Permission.speech.status];
+      if (all.any((s) => s.isRestricted)) return MicAccess.restricted;
+      if (all.any((s) => s.isPermanentlyDenied)) return MicAccess.denied;
+      if (all.every((s) => s.isGranted || s.isLimited)) return MicAccess.granted;
+      return MicAccess.notAsked;
+    } catch (_) {
+      return MicAccess.notAsked; // can't tell: let the recognizer ask
+    }
+  }
+
+  @override
+  Future<void> openSettings() async {
+    await openAppSettings();
+  }
 
   @override
   Future<bool> ensureReady() async {
@@ -231,8 +272,10 @@ class VoiceRecorder extends ChangeNotifier {
     _notify();
     if (!await _input.ensureReady()) {
       if (session != _session) return;
+      // Allowed but still not ready → the recognizer itself is unavailable (e.g. Siri & Dictation off).
+      final allowed = await _input.access() == MicAccess.granted;
       _reset();
-      onFailure(VoiceFailure.permission);
+      onFailure(allowed ? VoiceFailure.unavailable : VoiceFailure.permission);
       return;
     }
     if (session != _session) return;

@@ -482,7 +482,9 @@ class ErrorView extends StatelessWidget {
   }
 }
 
-void showToast(BuildContext context, String message) {
+/// A short floating message. [above] is the height of a bar at the bottom of the screen that the
+/// toast must not cover — the chat passes its composer, so the mic stays tappable.
+void showToast(BuildContext context, String message, {double above = 0}) {
   final c = context.c;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -492,7 +494,7 @@ void showToast(BuildContext context, String message) {
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.isDark ? c.text : const Color(0xFF2A292F),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        margin: EdgeInsets.fromLTRB(16, 0, 16, 12 + above),
         duration: const Duration(seconds: 3),
       ),
     );

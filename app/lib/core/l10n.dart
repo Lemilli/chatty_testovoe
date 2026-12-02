@@ -122,6 +122,11 @@ abstract class S {
   String get dayStreak;
   String get wordsToday;
   String get accuracy;
+  String get yourProgress;
+  String get streakAbout;
+  String get wordsTodayAbout;
+  String get accuracyAbout;
+  String get accuracyEmpty;
   String get continueSection;
   String get topicsSection;
   String get chattyStartsTheChat;
@@ -174,6 +179,19 @@ abstract class S {
   String get cancelRecording;
   String get voiceGoesToField;
   String voiceFailure(VoiceFailure f);
+  String get micOff;
+  String get micSheetTitle;
+  String get micSheetBody;
+  List<String> get micSteps;
+  String get micListensOnly;
+  String get openSettings;
+  String get typeInstead;
+  String get micRestrictedTitle;
+  String get micRestrictedBody;
+  String get micDeclined;
+  String get micReady;
+  String get microphone;
+  String micStatus(MicAccess a);
   String get milestoneFirst;
   String get milestoneNext;
   String milestoneStats(int messages, int fixes, int minutes);
@@ -196,10 +214,13 @@ abstract class S {
   String get usefulPhrases;
   String get tapToAdd;
   String get exampleAnswer;
+  String get showExample;
+  String get tryOwnAnswerFirst;
   String get saveWord;
   String get savedToWords;
   String get couldntLookUp;
   String get fromYourChat;
+  String get removeFromWords;
 
   // Words
   String get words;
@@ -381,7 +402,21 @@ class _En extends S {
   @override
   String get wordsToday => 'words today';
   @override
-  String get accuracy => 'accuracy';
+  String get accuracy => 'no mistakes';
+  @override
+  String get yourProgress => 'Your progress';
+  @override
+  String get streakAbout =>
+      'Days in a row you’ve chatted with Chatty. Send at least one message a day to keep the streak going.';
+  @override
+  String get wordsTodayAbout =>
+      'English words in your messages today. Messages Chatty had to translate for you don’t count.';
+  @override
+  String get accuracyAbout =>
+      'How many of your English messages Chatty didn’t need to correct, across all chats. '
+      'Capital letters and punctuation don’t count as mistakes.';
+  @override
+  String get accuracyEmpty => 'Shows up after your first message in English.';
   @override
   String get continueSection => 'Continue';
   @override
@@ -491,6 +526,46 @@ class _En extends S {
     VoiceFailure.unavailable => 'Speech recognition isn’t available on this device. You can type instead.',
   };
   @override
+  String get micOff => 'Microphone is off';
+  @override
+  String get micSheetTitle => 'Turn on the microphone';
+  @override
+  String get micSheetBody =>
+      'To answer by voice, Chatty needs the microphone and speech recognition. They’re off for Chatty now, '
+      'and only iOS Settings can turn them back on.';
+  @override
+  List<String> get micSteps => const [
+    'Tap “Open Settings”.',
+    'Turn on Microphone and Speech Recognition.',
+    'Come back to Chatty and tap the mic.',
+  ];
+  @override
+  String get micListensOnly => 'Chatty listens only while you’re recording an answer.';
+  @override
+  String get openSettings => 'Open Settings';
+  @override
+  String get typeInstead => 'Type instead';
+  @override
+  String get micRestrictedTitle => 'Microphone is restricted';
+  @override
+  String get micRestrictedBody =>
+      'Voice input is blocked on this iPhone by Screen Time or a device profile, so Chatty can’t turn it on. '
+      'You can still type your answers — corrections work the same way.';
+  @override
+  String get micDeclined =>
+      'No problem, you can type. Want to talk later? Tap the mic and I’ll show how to turn it on.';
+  @override
+  String get micReady => 'The microphone is on — tap it to talk.';
+  @override
+  String get microphone => 'Microphone';
+  @override
+  String micStatus(MicAccess a) => switch (a) {
+    MicAccess.granted => 'On',
+    MicAccess.notAsked => 'Not set up',
+    MicAccess.denied => 'Off',
+    MicAccess.restricted => 'Restricted',
+  };
+  @override
   String get milestoneFirst => 'First conversation — done!';
   @override
   String get milestoneNext => 'Great chat!';
@@ -533,6 +608,10 @@ class _En extends S {
   @override
   String get exampleAnswer => 'Example answer';
   @override
+  String get showExample => 'Show an example';
+  @override
+  String get tryOwnAnswerFirst => 'Try answering on your own first';
+  @override
   String get saveWord => 'Save word';
   @override
   String get savedToWords => 'Saved to Words';
@@ -540,6 +619,8 @@ class _En extends S {
   String get couldntLookUp => 'Couldn’t look up this word.';
   @override
   String get fromYourChat => 'From your chat';
+  @override
+  String get removeFromWords => 'Remove from Words';
 
   @override
   String get words => 'Words';
@@ -756,6 +837,20 @@ class _Ru extends S {
   @override
   String get accuracy => 'без ошибок';
   @override
+  String get yourProgress => 'Ваш прогресс';
+  @override
+  String get streakAbout =>
+      'Столько дней подряд вы общаетесь с Chatty. Отправляйте хотя бы одно сообщение в день, чтобы серия не прервалась.';
+  @override
+  String get wordsTodayAbout =>
+      'Английские слова в ваших сообщениях за сегодня. Сообщения, которые Chatty пришлось перевести, не считаются.';
+  @override
+  String get accuracyAbout =>
+      'Какая доля ваших сообщений на английском обошлась без исправлений — по всем разговорам. '
+      'Заглавные буквы и знаки препинания ошибками не считаются.';
+  @override
+  String get accuracyEmpty => 'Появится после первого сообщения на английском.';
+  @override
   String get continueSection => 'Продолжить';
   @override
   String get topicsSection => 'Темы';
@@ -864,6 +959,46 @@ class _Ru extends S {
     VoiceFailure.unavailable => 'На этом устройстве распознавание речи недоступно. Можно писать текстом.',
   };
   @override
+  String get micOff => 'Микрофон выключен';
+  @override
+  String get micSheetTitle => 'Включите микрофон';
+  @override
+  String get micSheetBody =>
+      'Чтобы отвечать голосом, Chatty нужен доступ к микрофону и распознаванию речи. Сейчас он выключен, '
+      'и включить его можно только в Настройках iOS.';
+  @override
+  List<String> get micSteps => const [
+    'Нажмите «Открыть Настройки».',
+    'Включите «Микрофон» и «Распознавание речи».',
+    'Вернитесь в Chatty и нажмите на микрофон.',
+  ];
+  @override
+  String get micListensOnly => 'Chatty слушает только пока вы записываете ответ.';
+  @override
+  String get openSettings => 'Открыть Настройки';
+  @override
+  String get typeInstead => 'Писать текстом';
+  @override
+  String get micRestrictedTitle => 'Микрофон ограничен';
+  @override
+  String get micRestrictedBody =>
+      'Голосовой ввод на этом iPhone запрещён Экранным временем или профилем устройства, поэтому Chatty не может '
+      'его включить. Отвечать можно текстом — исправления работают так же.';
+  @override
+  String get micDeclined =>
+      'Хорошо, можно писать текстом. Захотите говорить — нажмите на микрофон, и я подскажу, как его включить.';
+  @override
+  String get micReady => 'Микрофон включён — нажмите, чтобы говорить.';
+  @override
+  String get microphone => 'Микрофон';
+  @override
+  String micStatus(MicAccess a) => switch (a) {
+    MicAccess.granted => 'Включён',
+    MicAccess.notAsked => 'Не настроен',
+    MicAccess.denied => 'Выключен',
+    MicAccess.restricted => 'Ограничен',
+  };
+  @override
   String get milestoneFirst => 'Первый разговор — готово!';
   @override
   String get milestoneNext => 'Отличный разговор!';
@@ -907,6 +1042,10 @@ class _Ru extends S {
   @override
   String get exampleAnswer => 'Пример ответа';
   @override
+  String get showExample => 'Показать пример';
+  @override
+  String get tryOwnAnswerFirst => 'Сначала попробуйте ответить сами';
+  @override
   String get saveWord => 'Сохранить слово';
   @override
   String get savedToWords => 'Сохранено в «Слова»';
@@ -914,6 +1053,8 @@ class _Ru extends S {
   String get couldntLookUp => 'Не удалось найти это слово.';
   @override
   String get fromYourChat => 'Из вашего разговора';
+  @override
+  String get removeFromWords => 'Удалить из «Слов»';
 
   @override
   String get words => 'Слова';

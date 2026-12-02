@@ -103,11 +103,11 @@ tool/voice_e2e.sh
 - **Chat:**
   - corrections inside your own bubble (removed words struck through in red, added words in green);
   - **Explain** sheet with "from → to" cards and the rule in your language, plus **Still unsure?**: tap a suggested question or ask your own, and Chatty answers right in the sheet (the answers stay with the message);
-  - **What to say?** with ideas, tappable phrases and an example answer;
-  - inline **Translate**, **Play** (text-to-speech), tap any word for a word card and save it to **Words**.
-- **Voice input:** Apple's speech recognizer. The recognized text lands in the message field so you can fix it before sending. The app follows the recognizer's real state: it shows "Listening" only once the mic is actually open, retries a start that silently failed, and says why when it can't listen (no permission, didn't hear anything, mic busy).
+  - **What to say?** with ideas and tappable phrases; its example answer stays hidden until asked and can't be pasted, so the learner answers on their own;
+  - inline **Translate**, **Play** (text-to-speech), tap any word for a word card and save it to **Words**, where a tap opens the full card again.
+- **Voice input:** Apple's speech recognizer. The recognized text lands in the message field so you can fix it before sending. The app follows the recognizer's real state: it shows "Listening" only once the mic is actually open, retries a start that silently failed, and says why when it can't listen (didn't hear anything, mic busy). Permissions: iOS asks on the first tap of the mic; if the learner says no, the mic turns grey and the next tap explains how to turn it on, with a button straight to Chatty's page in iOS Settings (or why it can't be turned on, if Screen Time blocks it). Settings shows the microphone state too.
 - **Reactions:** Chatty's real animated stickers (Lottie): waving at the start of a chat, a thumbs-up for a message with no mistakes, and a party hat on the milestone card ("First conversation — done!" after your 5th message, then every 10th, with messages, fixes learned and minutes).
-- **Home:** streak, words today, accuracy; continue the last chat, free talk, 12 topics where Chatty starts the conversation, recent chats (swipe to delete).
+- **Home:** streak, words today, share of messages with no mistakes (tap the card for what each number means); continue the last chat, free talk, 12 topics where Chatty starts the conversation, recent chats (swipe to delete).
 - **Settings:** profile, level, interests, auto-play and speech speed, reset progress. Light and dark themes.
 - **Failure handling:**
   - a message that fails to send stays in the chat with **Retry** (same `client_id`, so the server never answers twice);

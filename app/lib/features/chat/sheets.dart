@@ -456,26 +456,37 @@ class _EditLine extends StatelessWidget {
 }
 
 class _SecondaryButton extends StatelessWidget {
-  const _SecondaryButton({required this.label, required this.onTap, this.icon});
+  const _SecondaryButton({required this.label, required this.onTap, this.icon, this.foreground, this.background});
   final String label;
   final IconData? icon;
   final VoidCallback onTap;
+  final Color? foreground, background;
 
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 56,
-        decoration: BoxDecoration(color: c.accentTint, borderRadius: BorderRadius.circular(R.card)),
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[Icon(icon, size: 17, color: c.accent), const SizedBox(width: 6)],
-            Text(label, style: T.headline.copyWith(color: c.accent)),
-          ],
+    final fg = foreground ?? c.accent;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 56,
+          decoration: BoxDecoration(
+            color: background ?? c.accentTint,
+            borderRadius: BorderRadius.circular(R.card),
+            boxShadow: background == null ? null : c.e1,
+          ),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: 17, color: fg), const SizedBox(width: 6)],
+              Flexible(
+                child: Text(label, style: T.headline.copyWith(color: fg)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -483,7 +494,10 @@ class _SecondaryButton extends StatelessWidget {
 }
 
 /// "What to say?": ideas, tappable phrases, and an example answer.
-class HintSheet extends ConsumerWidget {
+///
+/// The example answer is hidden behind a tap and can't
+/// be pasted into the message: the learner should try to answer on their own first.
+class HintSheet extends ConsumerStatefulWidget {
   const HintSheet({super.key, required this.hint, required this.onInsert});
   final Hint hint;
 
@@ -491,7 +505,16 @@ class HintSheet extends ConsumerWidget {
   final void Function(String text, {bool replace}) onInsert;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HintSheet> createState() => _HintSheetState();
+}
+
+class _HintSheetState extends ConsumerState<HintSheet> {
+  bool _showExample = false;
+
+  Hint get hint => widget.hint;
+
+  @override
+  Widget build(BuildContext context) {
     final c = context.c;
     final tts = ref.watch(ttsProvider);
     final rate = ref.watch(profileProvider).value?.settings.speechRate ?? SpeechRate.normal;
@@ -559,7 +582,7 @@ class HintSheet extends ConsumerWidget {
                 GestureDetector(
                   onTap: () {
                     Navigator.of(context).pop();
-                    onInsert(_openEnded(p));
+                    widget.onInsert(_openEnded(p));
                   },
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
@@ -584,18 +607,49 @@ class HintSheet extends ConsumerWidget {
         ],
         if (hint.example.isNotEmpty) ...[
           SectionLabel(context.s.exampleAnswer),
-          CardBox(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 2, 2, 12),
-                  child: Text(hint.example, style: T.body),
+          if (!_showExample)
+            Semantics(
+              button: true,
+              child: GestureDetector(
+                onTap: () => setState(() => _showExample = true),
+                child: CardBox(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Row(
+                    children: [
+                      Icon(CupertinoIcons.eye, size: 20, color: c.accent),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(context.s.showExample, style: T.headline.copyWith(color: c.accent)),
+                            const SizedBox(height: 2),
+                            Text(context.s.tryOwnAnswerFirst, style: T.footnote.copyWith(color: c.text3)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                Row(
-                  children: [
-                    GestureDetector(
+              ),
+            )
+          else
+            CardBox(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(hint.example, style: T.body),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Semantics(
+                    button: true,
+                    label: context.s.play,
+                    child: GestureDetector(
                       onTap: () => ref.read(ttsProvider).toggle(exampleId, hint.example, rate),
                       child: Container(
                         width: 44,
@@ -608,33 +662,10 @@ class HintSheet extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          onInsert(hint.example, replace: true);
-                        },
-                        child: Container(
-                          height: 44,
-                          decoration: BoxDecoration(color: c.accentTint, borderRadius: BorderRadius.circular(R.input)),
-                          alignment: Alignment.center,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(CupertinoIcons.pencil, size: 16, color: c.accent),
-                              const SizedBox(width: 6),
-                              Text(context.s.useThis, style: T.headline.copyWith(color: c.accent, fontSize: 16)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ],
     );
@@ -649,10 +680,16 @@ class HintSheet extends ConsumerWidget {
 }
 
 /// Word card: translation into the native language, a learner-friendly definition, save to Words.
+/// Opened from a word in the chat (looked up, can be saved) or from Words (already saved, can be removed).
 class WordSheet extends ConsumerStatefulWidget {
-  const WordSheet({super.key, required this.word, required this.context});
+  const WordSheet({super.key, required this.word, required this.context}) : saved = null;
+
+  /// A word from the Words tab: everything is already known, no lookup.
+  WordSheet.saved(SavedWord this.saved, {super.key}) : word = saved.card.word, context = saved.context;
+
   final String word;
   final String context;
+  final SavedWord? saved;
 
   @override
   ConsumerState<WordSheet> createState() => _WordSheetState();
@@ -664,10 +701,31 @@ class _WordSheetState extends ConsumerState<WordSheet> {
   bool _saving = false;
   bool _saved = false;
 
+  bool _removing = false;
+
   @override
   void initState() {
     super.initState();
-    _load();
+    final saved = widget.saved;
+    if (saved != null) {
+      _card = saved.card;
+      _saved = true;
+    } else {
+      _load();
+    }
+  }
+
+  Future<void> _remove() async {
+    setState(() => _removing = true);
+    try {
+      await ref.read(wordsProvider.notifier).remove(widget.saved!);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _removing = false);
+        showToast(context, context.s.error(e));
+      }
+    }
   }
 
   Future<void> _load() async {
@@ -705,6 +763,14 @@ class _WordSheetState extends ConsumerState<WordSheet> {
       title: '',
       footer: card == null
           ? null
+          : widget.saved != null
+          ? _SecondaryButton(
+              label: context.s.removeFromWords,
+              icon: CupertinoIcons.trash,
+              foreground: c.danger,
+              background: c.surface,
+              onTap: _removing ? () {} : _remove,
+            )
           : GradientButton(
               label: _saved ? context.s.savedToWords : context.s.saveWord,
               icon: _saved ? CupertinoIcons.checkmark_alt : CupertinoIcons.bookmark,
@@ -745,10 +811,7 @@ class _WordSheetState extends ConsumerState<WordSheet> {
           ],
         ),
         if (card != null && card.partOfSpeech.isNotEmpty)
-          Text(
-            card.partOfSpeech,
-            style: T.subhead.copyWith(color: c.text2, fontStyle: FontStyle.italic),
-          ),
+          Text(card.partOfSpeech, style: T.subhead.copyWith(color: c.text2)),
         const SizedBox(height: 14),
         if (_error != null)
           CardBox(
@@ -785,10 +848,7 @@ class _WordSheetState extends ConsumerState<WordSheet> {
                 ],
                 if (card.example.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text(
-                    '“${card.example}”',
-                    style: T.subhead.copyWith(color: c.text2, fontStyle: FontStyle.italic),
-                  ),
+                  Text('“${card.example}”', style: T.subhead.copyWith(color: c.text2)),
                 ],
                 if (card.note != null) ...[
                   const SizedBox(height: 8),
@@ -797,27 +857,29 @@ class _WordSheetState extends ConsumerState<WordSheet> {
               ],
             ),
           ),
-        const SizedBox(height: 12),
-        CardBox(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const ChattyAvatar(size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(context.s.fromYourChat, style: T.footnote.copyWith(color: c.text3)),
-                    const SizedBox(height: 2),
-                    _HighlightedSentence(sentence: widget.context, word: widget.word),
-                  ],
+        if (widget.context.trim().isNotEmpty) ...[
+          const SizedBox(height: 12),
+          CardBox(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const ChattyAvatar(size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(context.s.fromYourChat, style: T.footnote.copyWith(color: c.text3)),
+                      const SizedBox(height: 2),
+                      _HighlightedSentence(sentence: widget.context, word: widget.word),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

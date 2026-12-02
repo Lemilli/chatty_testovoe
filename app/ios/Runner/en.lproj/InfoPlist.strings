@@ -1,0 +1,3 @@
+/* Shown by iOS the first time the learner taps the mic. */
+"NSMicrophoneUsageDescription" = "Chatty listens only while you record a voice answer, so you can practice speaking.";
+"NSSpeechRecognitionUsageDescription" = "Your voice answer is turned into text so Chatty can check your English.";

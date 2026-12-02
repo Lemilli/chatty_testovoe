@@ -88,9 +88,13 @@ class ListRow extends StatelessWidget {
                 // With a value, the title keeps its natural width and the value takes the rest
                 // (truncating if needed); without one, the title takes the whole row.
                 if (value != null) ...[
-                  Text(
-                    title,
-                    style: T.body.copyWith(color: titleColor ?? c.text, height: 22 / 17),
+                  // Capped so a long title (large Dynamic Type, a long translation) wraps instead of overflowing.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+                    child: Text(
+                      title,
+                      style: T.body.copyWith(color: titleColor ?? c.text, height: 22 / 17),
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -209,7 +213,7 @@ class LevelCards extends StatelessWidget {
                                 TextSpan(text: s.soundsLike),
                                 TextSpan(
                                   text: l.sample,
-                                  style: const TextStyle(fontStyle: FontStyle.italic),
+                                  style: TextStyle(color: c.text),
                                 ),
                               ],
                             ),

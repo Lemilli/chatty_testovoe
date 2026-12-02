@@ -17,6 +17,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../home/home_screen.dart' show topicLine;
 import '../shared/pickers.dart';
+import '../shared/mic_access.dart';
 import 'bubbles.dart';
 import 'chat_controller.dart';
 import 'sheets.dart';
@@ -44,6 +45,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   final _translated = <String>{};
+  final _composerKey = GlobalKey();
+
+  void _toast(String message) => showToast(context, message, above: _composerKey.currentContext?.size?.height ?? 0);
   bool _fromVoice = false;
   bool _showJump = false;
   ({String messageId, String word})? _lookup;
@@ -102,7 +106,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (r.reply != null) {
       _autoplay(r.reply!);
     } else if (r.error != null && !_chat.offline && mounted) {
-      showToast(context, context.s.error(r.error!));
+      _toast(context.s.error(r.error!));
     }
   }
 
@@ -178,9 +182,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (level == null || level == user.level || !mounted) return;
       try {
         await ref.read(profileProvider.notifier).patch(user.copyWith(level: level), {'level': level.id});
-        if (mounted) showToast(context, s.levelChanged(s.levelTitle_(level)));
+        if (mounted) _toast(s.levelChanged(s.levelTitle_(level)));
       } catch (e) {
-        if (mounted) showToast(context, '$e');
+        if (mounted) _toast('$e');
       }
     } else if (action == 'delete') {
       final ok = await showCupertinoDialog<bool>(
@@ -203,7 +207,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         await _chat.deleteConversation();
         if (mounted) Navigator.of(context).pop();
       } catch (e) {
-        if (mounted) showToast(context, '$e');
+        if (mounted) _toast('$e');
       }
     }
   }
@@ -263,6 +267,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ),
               ),
               _Composer(
+                key: _composerKey,
                 controller: _text,
                 fromVoice: _fromVoice,
                 canSend: _chat.canSend,
@@ -559,6 +564,7 @@ class _OfflineBanner extends StatelessWidget {
 /// Text field + mic. While recording, the composer turns into a live transcript + recording bar.
 class _Composer extends ConsumerStatefulWidget {
   const _Composer({
+    super.key,
     required this.controller,
     required this.fromVoice,
     required this.canSend,
@@ -582,40 +588,104 @@ class _Composer extends ConsumerStatefulWidget {
   ConsumerState<_Composer> createState() => _ComposerState();
 }
 
-class _ComposerState extends ConsumerState<_Composer> {
+class _ComposerState extends ConsumerState<_Composer> with WidgetsBindingObserver {
+  late final SpeechInput _input;
   late final VoiceRecorder _rec;
+  final _focus = FocusNode();
+
+  /// Microphone + speech recognition permission, re-checked whenever the app comes back to the
+  /// foreground (the learner may have just changed it in Settings).
+  MicAccess _access = MicAccess.notAsked;
+
+  /// Access before the current recording started: tells "just refused the iOS prompt" from "refused earlier".
+  MicAccess? _accessAtStart;
+
+  bool get _micBlocked => _access == MicAccess.denied || _access == MicAccess.restricted;
+
+  /// Toasts float above the composer: covering the mic would swallow the next tap on it.
+  void _toast(String message) => showToast(context, message, above: context.size?.height ?? 0);
 
   @override
   void initState() {
     super.initState();
+    _input = ref.read(speechInputProvider);
     _rec = VoiceRecorder(
-      ref.read(speechInputProvider),
+      _input,
       onTranscript: (t) {
         HapticFeedback.lightImpact();
         widget.onVoiceText(t);
       },
-      onFailure: (f) {
-        if (mounted) showToast(context, context.s.voiceFailure(f));
-      },
+      onFailure: _onVoiceFailure,
     )..addListener(_onChange);
     widget.controller.addListener(_onChange);
+    WidgetsBinding.instance.addObserver(this);
+    _refreshAccess();
   }
 
   void _onChange() => setState(() {});
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshAccess(announce: true);
+  }
+
+  Future<void> _refreshAccess({bool announce = false}) async {
+    final before = _access;
+    final now = await _input.access();
+    if (!mounted || now == _access) return;
+    setState(() => _access = now);
+    // Back from Settings with the mic turned on: say it's ready.
+    if (announce && now == MicAccess.granted && (before == MicAccess.denied || before == MicAccess.restricted)) {
+      _toast(context.s.micReady);
+    }
+  }
+
+  Future<void> _onVoiceFailure(VoiceFailure f) async {
+    if (!mounted) return;
+    if (f != VoiceFailure.permission) {
+      _toast(context.s.voiceFailure(f));
+      return;
+    }
+    final asked = _accessAtStart == MicAccess.notAsked;
+    final now = await _input.access();
+    if (!mounted) return;
+    setState(() => _access = now);
+    if (asked && now != MicAccess.restricted) {
+      // They just tapped "Don't Allow" in the iOS prompt: no lecture, the mic button now shows it's off.
+      _toast(context.s.micDeclined);
+    } else {
+      await _explainMic();
+    }
+  }
+
+  /// The mic is off: explain how to turn it on (or why it can't be), or let them type.
+  Future<void> _explainMic() async {
+    final access = _access == MicAccess.restricted ? MicAccess.restricted : MicAccess.denied;
+    final typeInstead = await showMicAccessSheet(context, access: access, input: _input);
+    if (typeInstead && mounted) _focus.requestFocus();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_onChange);
     _rec.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
   Future<void> _start() async {
+    if (_micBlocked) {
+      await _explainMic();
+      return;
+    }
     await ref.read(ttsProvider).stop();
     if (!mounted) return;
     FocusScope.of(context).unfocus();
     HapticFeedback.mediumImpact();
+    _accessAtStart = _access;
     await _rec.start();
+    if (_access == MicAccess.notAsked) _refreshAccess(); // the iOS prompts were just answered
   }
 
   @override
@@ -809,6 +879,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                         ),
                       TextField(
                         controller: widget.controller,
+                        focusNode: _focus,
                         enabled: widget.enabled,
                         minLines: 1,
                         maxLines: 5,
@@ -854,18 +925,24 @@ class _ComposerState extends ConsumerState<_Composer> {
               else
                 Semantics(
                   button: true,
-                  label: s.recordVoice,
+                  label: _micBlocked ? s.micOff : s.recordVoice,
                   child: GestureDetector(
                     onTap: widget.enabled ? _start : null,
+                    // Off: a quiet grey button with a crossed-out mic, so it's clear before tapping.
                     child: Container(
                       width: 56,
                       height: 56,
                       decoration: BoxDecoration(
-                        gradient: ChattyColors.gradient,
+                        gradient: _micBlocked ? null : ChattyColors.gradient,
+                        color: _micBlocked ? c.fill2 : null,
                         shape: BoxShape.circle,
-                        boxShadow: c.glow,
+                        boxShadow: _micBlocked ? null : c.glow,
                       ),
-                      child: const Icon(CupertinoIcons.mic_fill, color: Colors.white, size: 26),
+                      child: Icon(
+                        _micBlocked ? CupertinoIcons.mic_slash_fill : CupertinoIcons.mic_fill,
+                        color: _micBlocked ? c.text2 : Colors.white,
+                        size: 26,
+                      ),
                     ),
                   ),
                 ),

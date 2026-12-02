@@ -77,20 +77,26 @@ class ListRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                 ],
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(children: [
-                      TextSpan(text: title),
-                      if (subtitle != null) TextSpan(text: ' · $subtitle', style: TextStyle(color: c.text2)),
-                    ]),
-                    style: T.body.copyWith(color: titleColor ?? c.text, height: 22 / 17),
+                // With a value, the title keeps its natural width and the value takes the rest
+                // (truncating if needed); without one, the title takes the whole row.
+                if (value != null) ...[
+                  Text(title, style: T.body.copyWith(color: titleColor ?? c.text, height: 22 / 17)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(value!,
+                        textAlign: TextAlign.right,
+                        style: T.body.copyWith(color: c.text2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
                   ),
-                ),
-                if (value != null)
-                  Flexible(
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Text(value!, style: T.body.copyWith(color: c.text2), overflow: TextOverflow.ellipsis),
+                ] else
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: title),
+                        if (subtitle != null) TextSpan(text: ' · $subtitle', style: TextStyle(color: c.text2)),
+                      ]),
+                      style: T.body.copyWith(color: titleColor ?? c.text, height: 22 / 17),
                     ),
                   ),
                 if (trailing != null) ...[const SizedBox(width: 8), trailing!],
@@ -219,8 +225,7 @@ class InterestChips extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: selected.contains(t.id) ? c.accentTint : c.surface,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                      color: selected.contains(t.id) ? c.accent : c.sep, width: selected.contains(t.id) ? 1.5 : 1),
+                  border: Border.all(color: selected.contains(t.id) ? c.accent : c.sep, width: 1.5),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -231,7 +236,7 @@ class InterestChips extends StatelessWidget {
                     Text(t.title,
                         style: T.callout.copyWith(
                             color: selected.contains(t.id) ? c.accent : c.text,
-                            fontWeight: selected.contains(t.id) ? FontWeight.w600 : FontWeight.w500)),
+                            fontWeight: FontWeight.w500)),
                   ],
                 ),
               ),

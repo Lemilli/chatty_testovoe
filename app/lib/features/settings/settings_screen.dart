@@ -132,27 +132,47 @@ class SettingsScreen extends ConsumerWidget {
                     {'settings': s.copyWith(autoplay: v).toJson()}),
               ),
             ),
-            ListRow(
-              icon: CupertinoIcons.speedometer,
-              title: 'Speed',
-              trailing: CupertinoSlidingSegmentedControl<SpeechRate>(
-                groupValue: s.speechRate,
-                backgroundColor: c.fill,
-                thumbColor: c.surface,
-                children: {
-                  for (final r in SpeechRate.values)
-                    r: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text(r.title,
-                          style: T.footnote.copyWith(
-                              color: c.text, fontWeight: r == s.speechRate ? FontWeight.w600 : FontWeight.w400)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(color: c.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                        child: Icon(CupertinoIcons.speedometer, size: 17, color: c.accent),
+                      ),
+                      const SizedBox(width: 12),
+                      Text('Speech speed', style: T.body.copyWith(height: 22 / 17)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: CupertinoSlidingSegmentedControl<SpeechRate>(
+                      groupValue: s.speechRate,
+                      backgroundColor: c.fill,
+                      thumbColor: c.surface,
+                      children: {
+                        for (final r in SpeechRate.values)
+                          r: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Text(r.title,
+                                style: T.subhead.copyWith(
+                                    color: c.text, fontWeight: r == s.speechRate ? FontWeight.w600 : FontWeight.w400)),
+                          ),
+                      },
+                      onValueChanged: (r) {
+                        if (r == null) return;
+                        _save(context, ref, user.copyWith(settings: s.copyWith(speechRate: r)),
+                            {'settings': s.copyWith(speechRate: r).toJson()});
+                      },
                     ),
-                },
-                onValueChanged: (r) {
-                  if (r == null) return;
-                  _save(context, ref, user.copyWith(settings: s.copyWith(speechRate: r)),
-                      {'settings': s.copyWith(speechRate: r).toJson()});
-                },
+                  ),
+                ],
               ),
             ),
           ]),

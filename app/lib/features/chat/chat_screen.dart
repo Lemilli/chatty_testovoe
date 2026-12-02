@@ -267,72 +267,88 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
     if (_chat.loading && !_chat.isNew) return const Center(child: CupertinoActivityIndicator());
 
-    final items = <Widget>[];
+    // Every item has a stable key so that, in this reversed list, adding a message doesn't
+    // rebuild the rows above it (stickers would replay, sheets would lose their anchors).
+    final items = <(Key, Widget)>[];
+    const hiSticker = Padding(
+      padding: EdgeInsets.only(left: 24),
+      child: Align(alignment: Alignment.centerLeft, child: Sticker('hi', size: 140, semanticLabel: 'Chatty waves hello')),
+    );
     final msgs = _chat.messages;
     DateTime? prev;
     for (var i = 0; i < msgs.length; i++) {
       final m = msgs[i];
+      final id = m.clientId ?? m.id;
       if (prev == null || m.createdAt.difference(prev).inMinutes >= 60) {
-        items.add(_separator(m.createdAt));
+        items.add((ValueKey('sep-$id'), _separator(m.createdAt)));
       }
       prev = m.createdAt;
-      if (i == 0 && !m.isUser) {
-        items.add(const Padding(
-          padding: EdgeInsets.only(left: 24),
-          child: Align(alignment: Alignment.centerLeft, child: Sticker('hi', size: 140, semanticLabel: 'Chatty waves hello')),
-        ));
-      }
+      if (i == 0 && !m.isUser) items.add((const ValueKey('hi'), hiSticker));
       if (m.isUser) {
-        items.add(UserBubble(
-          key: ValueKey(m.clientId ?? m.id),
-          message: m,
-          onExplain: () => _openExplain(m),
-          onRetry: () async => _handleResult(await _chat.retry(m)),
-          onDiscard: () => _chat.discard(m),
+        items.add((
+          ValueKey('msg-$id'),
+          UserBubble(
+            message: m,
+            onExplain: () => _openExplain(m),
+            onRetry: () async => _handleResult(await _chat.retry(m)),
+            onDiscard: () => _chat.discard(m),
+          ),
         ));
         if (_chat.celebrate.contains(m.id)) {
-          items.add(const Padding(
-            padding: EdgeInsets.only(left: 24),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Sticker('thumb_up', size: 110, semanticLabel: 'Chatty gives a thumbs up'),
+          items.add((
+            ValueKey('thumb-${m.id}'),
+            const Padding(
+              padding: EdgeInsets.only(left: 24),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Sticker('thumb_up', size: 110, semanticLabel: 'Chatty gives a thumbs up'),
+              ),
             ),
           ));
         }
       } else {
-        items.add(TutorBubble(
-          key: ValueKey(m.id),
-          message: m,
-          showTranslation: _translated.contains(m.id),
-          onToggleTranslation: () => setState(() => _translated.contains(m.id) ? _translated.remove(m.id) : _translated.add(m.id)),
-          isPlaying: tts.isPlaying(m.id),
-          playProgress: tts.isPlaying(m.id) ? tts.progress : 0,
-          onPlay: () => tts.toggle(m.id, m.text, rate),
-          onWordTap: (w) => _openWord(m, w),
-          highlightedWord: _lookup?.messageId == m.id ? _lookup!.word : null,
+        items.add((
+          ValueKey('msg-$id'),
+          TutorBubble(
+            message: m,
+            showTranslation: _translated.contains(m.id),
+            onToggleTranslation: () =>
+                setState(() => _translated.contains(m.id) ? _translated.remove(m.id) : _translated.add(m.id)),
+            isPlaying: tts.isPlaying(m.id),
+            playProgress: tts.isPlaying(m.id) ? tts.progress : 0,
+            onPlay: () => tts.toggle(m.id, m.text, rate),
+            onWordTap: (w) => _openWord(m, w),
+            highlightedWord: _lookup?.messageId == m.id ? _lookup!.word : null,
+          ),
         ));
       }
     }
     if (msgs.length == 1 && !msgs.first.isUser && msgs.first.quickReplies.isNotEmpty && !_chat.thinking) {
-      items.add(QuickReplies(replies: msgs.first.quickReplies, onTap: (r) => _send(r, input: 'text')));
-    }
-    if (_chat.loading && _chat.isNew) {
-      items.add(const Padding(
-        padding: EdgeInsets.only(left: 24),
-        child: Align(alignment: Alignment.centerLeft, child: Sticker('hi', size: 140, semanticLabel: 'Chatty waves hello')),
+      items.add((
+        const ValueKey('quick-replies'),
+        QuickReplies(replies: msgs.first.quickReplies, onTap: (r) => _send(r, input: 'text')),
       ));
     }
-    if (_chat.thinking || (_chat.loading && _chat.isNew)) items.add(const ThinkingBubble());
+    // While a new chat is being created, the same "hi" sticker waits above the dots
+    // and stays in place (same key) when the greeting arrives.
+    if (_chat.loading && _chat.isNew) items.add((const ValueKey('hi'), hiSticker));
+    if (_chat.thinking || (_chat.loading && _chat.isNew)) {
+      items.add((const ValueKey('thinking'), const ThinkingBubble()));
+    }
 
     final reversed = items.reversed.toList();
-    return ListView.separated(
+    final indexOf = {for (var i = 0; i < reversed.length; i++) reversed[i].$1: i};
+    return ListView.builder(
       controller: _scroll,
       reverse: true,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       itemCount: reversed.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (_, i) => reversed[i],
+      findChildIndexCallback: (key) => indexOf[key],
+      itemBuilder: (_, i) => KeyedSubtree(
+        key: reversed[i].$1,
+        child: Padding(padding: const EdgeInsets.only(top: 10), child: reversed[i].$2),
+      ),
     );
   }
 

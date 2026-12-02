@@ -106,6 +106,7 @@ class Pill extends StatelessWidget {
         child: SizedBox(
           height: 44,
           child: Center(
+            widthFactor: 1,
             child: Container(
               height: 32,
               padding: const EdgeInsets.only(left: 10, right: 12),
@@ -317,11 +318,13 @@ class SheetFrame extends StatelessWidget {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(R.sheet)),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 6),
           Container(width: 36, height: 5, decoration: BoxDecoration(color: c.fill2, borderRadius: BorderRadius.circular(3))),
           SizedBox(
             height: 50,
+            width: double.infinity,
             child: Stack(
               alignment: Alignment.center,
               children: [

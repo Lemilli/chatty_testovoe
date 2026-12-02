@@ -117,19 +117,18 @@ class ChattyColors extends ThemeExtension<ChattyColors> {
 
   /// Glow for the mic and primary CTA only.
   List<BoxShadow> get glow => [
-        BoxShadow(
-          color: const Color(0xFF4A56E6).withValues(alpha: isDark ? 0.30 : 0.34),
-          offset: const Offset(0, 8),
-          blurRadius: 22,
-        ),
-      ];
+    BoxShadow(
+      color: const Color(0xFF4A56E6).withValues(alpha: isDark ? 0.30 : 0.34),
+      offset: const Offset(0, 8),
+      blurRadius: 22,
+    ),
+  ];
 
   @override
   ChattyColors copyWith() => this;
 
   @override
-  ChattyColors lerp(ThemeExtension<ChattyColors>? other, double t) =>
-      (other is ChattyColors && t > 0.5) ? other : this;
+  ChattyColors lerp(ThemeExtension<ChattyColors>? other, double t) => (other is ChattyColors && t > 0.5) ? other : this;
 }
 
 /// iOS text styles from the design system (size / line height / weight).
@@ -184,10 +183,12 @@ ThemeData buildTheme(ChattyColors c) {
     ),
     splashFactory: NoSplash.splashFactory,
     highlightColor: Colors.transparent,
-    pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-      TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-    }),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+      },
+    ),
     extensions: [c],
   );
 }

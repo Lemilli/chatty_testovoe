@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/catalog.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -21,7 +22,11 @@ class GroupedList extends StatelessWidget {
       child: Column(
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) Padding(padding: const EdgeInsets.only(left: 16), child: Divider(height: 0.5, thickness: 0.5, color: c.sep)),
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.only(left: 16),
+                child: Divider(height: 0.5, thickness: 0.5, color: c.sep),
+              ),
             children[i],
           ],
         ],
@@ -72,7 +77,10 @@ class ListRow extends StatelessWidget {
                   Container(
                     width: 30,
                     height: 30,
-                    decoration: BoxDecoration(color: (iconColor ?? c.accent).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                    decoration: BoxDecoration(
+                      color: (iconColor ?? c.accent).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     child: Icon(icon, size: 17, color: iconColor ?? c.accent),
                   ),
                   const SizedBox(width: 12),
@@ -80,27 +88,41 @@ class ListRow extends StatelessWidget {
                 // With a value, the title keeps its natural width and the value takes the rest
                 // (truncating if needed); without one, the title takes the whole row.
                 if (value != null) ...[
-                  Text(title, style: T.body.copyWith(color: titleColor ?? c.text, height: 22 / 17)),
+                  Text(
+                    title,
+                    style: T.body.copyWith(color: titleColor ?? c.text, height: 22 / 17),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(value!,
-                        textAlign: TextAlign.right,
-                        style: T.body.copyWith(color: c.text2),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      value!,
+                      textAlign: TextAlign.right,
+                      style: T.body.copyWith(color: c.text2),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ] else
                   Expanded(
                     child: Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: title),
-                        if (subtitle != null) TextSpan(text: ' · $subtitle', style: TextStyle(color: c.text2)),
-                      ]),
+                      TextSpan(
+                        children: [
+                          TextSpan(text: title),
+                          if (subtitle != null)
+                            TextSpan(
+                              text: ' · $subtitle',
+                              style: TextStyle(color: c.text2),
+                            ),
+                        ],
+                      ),
                       style: T.body.copyWith(color: titleColor ?? c.text, height: 22 / 17),
                     ),
                   ),
                 if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-                if (chevron) ...[const SizedBox(width: 6), Icon(CupertinoIcons.chevron_forward, size: 16, color: c.text3)],
+                if (chevron) ...[
+                  const SizedBox(width: 6),
+                  Icon(CupertinoIcons.chevron_forward, size: 16, color: c.text3),
+                ],
               ],
             ),
           ),
@@ -119,13 +141,14 @@ class LevelCards extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final s = context.s;
     return Column(
       children: [
         for (final l in Level.values) ...[
           Semantics(
             selected: l == selected,
             button: true,
-            label: '${l.title}, ${l.cefr}',
+            label: '${s.levelTitle_(l)}, ${l.cefr}',
             child: GestureDetector(
               onTap: () {
                 HapticFeedback.selectionClick();
@@ -155,7 +178,9 @@ class LevelCards extends StatelessWidget {
                           color: l == selected ? c.accent : Colors.transparent,
                           border: Border.all(color: l == selected ? c.accent : c.fill2, width: 1.5),
                         ),
-                        child: l == selected ? const Icon(CupertinoIcons.checkmark_alt, size: 14, color: Colors.white) : null,
+                        child: l == selected
+                            ? const Icon(CupertinoIcons.checkmark_alt, size: 14, color: Colors.white)
+                            : null,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -165,21 +190,29 @@ class LevelCards extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Flexible(child: Text(l.title, style: T.headline)),
+                              Flexible(child: Text(s.levelTitle_(l), style: T.headline)),
                               const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(color: c.accentTint, borderRadius: BorderRadius.circular(R.tag)),
+                                decoration: BoxDecoration(
+                                  color: c.accentTint,
+                                  borderRadius: BorderRadius.circular(R.tag),
+                                ),
                                 child: Text(l.cefr, style: T.caption.copyWith(color: c.accent)),
                               ),
                             ],
                           ),
                           const SizedBox(height: 4),
                           Text.rich(
-                            TextSpan(children: [
-                              const TextSpan(text: 'Sounds like: '),
-                              TextSpan(text: l.sample, style: const TextStyle(fontStyle: FontStyle.italic)),
-                            ]),
+                            TextSpan(
+                              children: [
+                                TextSpan(text: s.soundsLike),
+                                TextSpan(
+                                  text: l.sample,
+                                  style: const TextStyle(fontStyle: FontStyle.italic),
+                                ),
+                              ],
+                            ),
                             style: T.subhead.copyWith(color: c.text2, height: 20 / 15),
                           ),
                         ],
@@ -212,7 +245,7 @@ class InterestChips extends StatelessWidget {
           Semantics(
             selected: selected.contains(t.id),
             button: true,
-            label: t.title,
+            label: context.s.topicTitle(t.id),
             child: GestureDetector(
               onTap: () {
                 HapticFeedback.selectionClick();
@@ -230,13 +263,19 @@ class InterestChips extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(selected.contains(t.id) ? CupertinoIcons.checkmark_alt : t.icon,
-                        size: 16, color: selected.contains(t.id) ? c.accent : c.text2),
+                    Icon(
+                      selected.contains(t.id) ? CupertinoIcons.checkmark_alt : t.icon,
+                      size: 16,
+                      color: selected.contains(t.id) ? c.accent : c.text2,
+                    ),
                     const SizedBox(width: 6),
-                    Text(t.title,
-                        style: T.callout.copyWith(
-                            color: selected.contains(t.id) ? c.accent : c.text,
-                            fontWeight: FontWeight.w500)),
+                    Text(
+                      context.s.topicTitle(t.id),
+                      style: T.callout.copyWith(
+                        color: selected.contains(t.id) ? c.accent : c.text,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -247,35 +286,56 @@ class InterestChips extends StatelessWidget {
   }
 }
 
-/// Full list of native languages; returns the chosen language code.
-Future<String?> pickLanguage(BuildContext context, {required String selected}) {
-  return showChattySheet<String>(
+/// A small sheet with a checkmarked list of options; returns the chosen value.
+Future<V?> pickOne<V>(
+  BuildContext context, {
+  required String title,
+  required List<(V, String)> options,
+  required V selected,
+}) {
+  return showChattySheet<V>(
     context,
     builder: (context) {
       final c = context.c;
       return SheetFrame(
-        title: 'Native language',
+        title: title,
         children: [
-          GroupedList(children: [
-            for (final l in [...featuredLanguages, ...moreLanguages])
-              ListRow(
-                title: l.name,
-                subtitle: l.nativeName,
-                trailing: l.code == selected ? Icon(CupertinoIcons.checkmark_alt, color: c.accent, size: 20) : null,
-                onTap: () => Navigator.of(context).pop(l.code),
-              ),
-          ]),
+          GroupedList(
+            children: [
+              for (final (value, label) in options)
+                ListRow(
+                  title: label,
+                  trailing: value == selected ? Icon(CupertinoIcons.checkmark_alt, color: c.accent, size: 20) : null,
+                  onTap: () => Navigator.of(context).pop(value),
+                ),
+            ],
+          ),
         ],
       );
     },
   );
 }
 
+/// Language for explanations, translations and word cards (Russian or English).
+Future<String?> pickLanguage(BuildContext context, {required String selected}) => pickOne<String>(
+  context,
+  title: context.s.explanationsIn,
+  options: [for (final l in explanationLanguages) (l.code, l.nativeName)],
+  selected: selected,
+);
+
+Future<AppLang?> pickAppLanguage(BuildContext context, {required AppLang selected}) => pickOne<AppLang>(
+  context,
+  title: context.s.appLanguage,
+  options: [for (final l in AppLang.values) (l, l.nativeName)],
+  selected: selected,
+);
+
 Future<Level?> pickLevel(BuildContext context, {required Level selected}) {
   return showChattySheet<Level>(
     context,
     builder: (context) => SheetFrame(
-      title: 'Your level',
+      title: context.s.level,
       children: [LevelCards(selected: selected, onSelect: (l) => Navigator.of(context).pop(l))],
     ),
   );
@@ -287,9 +347,9 @@ Future<List<String>?> pickInterests(BuildContext context, {required List<String>
     context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => SheetFrame(
-        title: 'Interests',
+        title: context.s.interests,
         footer: GradientButton(
-          label: 'Save',
+          label: context.s.save,
           onPressed: current.isEmpty ? null : () => Navigator.of(context).pop(current),
         ),
         children: [
@@ -313,16 +373,19 @@ Future<String?> editName(BuildContext context, {required String initial}) {
         padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         child: StatefulBuilder(
           builder: (context, setState) => SheetFrame(
-            title: 'Your name',
+            title: context.s.yourName,
             footer: GradientButton(
-              label: 'Save',
+              label: context.s.save,
               onPressed: ctl.text.trim().isEmpty ? null : () => Navigator.of(context).pop(ctl.text.trim()),
             ),
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: BoxDecoration(
-                    color: c.surface, borderRadius: BorderRadius.circular(R.input + 2), border: Border.all(color: c.accent, width: 1.5)),
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(R.input + 2),
+                  border: Border.all(color: c.accent, width: 1.5),
+                ),
                 child: TextField(
                   controller: ctl,
                   autofocus: true,

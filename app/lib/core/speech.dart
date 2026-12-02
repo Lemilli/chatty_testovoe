@@ -41,15 +41,11 @@ class Tts extends ChangeNotifier {
     await _configure();
     if (playingId != null) await _tts.stop();
     // Recording switches the audio session to "record"; make sure replies play through the speaker.
-    await _tts.setIosAudioCategory(
-      IosTextToSpeechAudioCategory.playAndRecord,
-      [
-        IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
-        IosTextToSpeechAudioCategoryOptions.allowBluetooth,
-        IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
-      ],
-      IosTextToSpeechAudioMode.spokenAudio,
-    );
+    await _tts.setIosAudioCategory(IosTextToSpeechAudioCategory.playAndRecord, [
+      IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
+      IosTextToSpeechAudioCategoryOptions.allowBluetooth,
+      IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
+    ], IosTextToSpeechAudioMode.spokenAudio);
     await _tts.setSpeechRate(rate.iosRate);
     playingId = id;
     progress = 0;
@@ -57,8 +53,7 @@ class Tts extends ChangeNotifier {
     await _tts.speak(text);
   }
 
-  Future<void> toggle(String id, String text, SpeechRate rate) =>
-      isPlaying(id) ? stop() : speak(id, text, rate);
+  Future<void> toggle(String id, String text, SpeechRate rate) => isPlaying(id) ? stop() : speak(id, text, rate);
 
   Future<void> stop() async {
     if (playingId == null) return;

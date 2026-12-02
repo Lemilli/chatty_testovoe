@@ -6,13 +6,18 @@ import 'models.dart';
 /// for a real device run with `--dart-define=API_URL=http://<your-mac-ip>:8000`.
 const apiBaseUrl = String.fromEnvironment('API_URL', defaultValue: 'http://localhost:8000');
 
-/// A user-facing error. [isOffline] means the request never reached the server.
+enum ApiErrorKind { offline, timeout, ai, other }
+
+/// An API failure. The UI turns [kind] into a message in the interface language (see `S.error`);
+/// [message] is the server's own English text, kept for logs.
 class ApiException implements Exception {
-  const ApiException(this.message, {this.code, this.status, this.isOffline = false});
+  const ApiException(this.message, {this.kind = ApiErrorKind.other, this.code, this.status});
   final String message;
+  final ApiErrorKind kind;
   final String? code;
   final int? status;
-  final bool isOffline;
+
+  bool get isOffline => kind == ApiErrorKind.offline;
 
   bool get isNotFound => status == 404;
 
@@ -22,13 +27,15 @@ class ApiException implements Exception {
 
 class ChattyApi {
   ChattyApi({required String deviceId, required String timezone})
-      : _dio = Dio(BaseOptions(
+    : _dio = Dio(
+        BaseOptions(
           baseUrl: apiBaseUrl,
           connectTimeout: const Duration(seconds: 8),
           // Generating a reply (correction + answer + hint) can take a while on a slow network.
           receiveTimeout: const Duration(seconds: 60),
           headers: {'X-Device-Id': deviceId, 'X-Timezone': timezone},
-        ));
+        ),
+      );
 
   final Dio _dio;
 
@@ -46,9 +53,9 @@ class ChattyApi {
       case DioExceptionType.connectionError:
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
-        return const ApiException('You’re offline or the server is unreachable.', isOffline: true);
+        return const ApiException('offline', kind: ApiErrorKind.offline);
       case DioExceptionType.receiveTimeout:
-        return const ApiException('Chatty is taking too long to answer. Please try again.');
+        return const ApiException('timeout', kind: ApiErrorKind.timeout);
       default:
         break;
     }
@@ -57,7 +64,7 @@ class ChattyApi {
     final err = data is Map ? data['error'] : null;
     final code = err is Map ? err['code'] as String? : null;
     if (code == 'ai_unavailable') {
-      return ApiException('Chatty can’t answer right now. Please try again in a moment.', code: code, status: status);
+      return ApiException('ai unavailable', kind: ApiErrorKind.ai, code: code, status: status);
     }
     final message = err is Map ? (err['message'] as String?) : null;
     return ApiException(message ?? 'Something went wrong. Please try again.', code: code, status: status);
@@ -80,20 +87,17 @@ class ChattyApi {
 
   Future<void> resetProgress() => _call(() => _dio.delete('/v1/me/progress'), (_) {});
 
-  Future<Stats> getStats() =>
-      _call(() => _dio.get('/v1/stats'), (d) => Stats.fromJson(d as Map<String, dynamic>));
+  Future<Stats> getStats() => _call(() => _dio.get('/v1/stats'), (d) => Stats.fromJson(d as Map<String, dynamic>));
 
   // --- Conversations ---
 
   Future<List<Conversation>> getConversations() => _call(
-        () => _dio.get('/v1/conversations'),
-        (d) => (d as List).map((e) => Conversation.fromJson(e as Map<String, dynamic>)).toList(),
-      );
+    () => _dio.get('/v1/conversations'),
+    (d) => (d as List).map((e) => Conversation.fromJson(e as Map<String, dynamic>)).toList(),
+  );
 
-  Future<({Conversation conversation, List<Message> messages})> createConversation(String? topicId) => _call(
-        () => _dio.post('/v1/conversations', data: {'topic_id': topicId}),
-        _thread,
-      );
+  Future<({Conversation conversation, List<Message> messages})> createConversation(String? topicId) =>
+      _call(() => _dio.post('/v1/conversations', data: {'topic_id': topicId}), _thread);
 
   Future<({Conversation conversation, List<Message> messages})> getConversation(String id) =>
       _call(() => _dio.get('/v1/conversations/$id'), _thread);
@@ -105,18 +109,19 @@ class ChattyApi {
     required String text,
     required String clientId,
     required String input,
-  }) =>
-      _call(
-        () => _dio.post('/v1/conversations/$conversationId/messages',
-            data: {'text': text, 'client_id': clientId, 'input': input}),
-        (d) {
-          final m = d as Map<String, dynamic>;
-          return (
-            user: Message.fromJson(m['user_message'] as Map<String, dynamic>),
-            tutor: Message.fromJson(m['tutor_message'] as Map<String, dynamic>),
-          );
-        },
+  }) => _call(
+    () => _dio.post(
+      '/v1/conversations/$conversationId/messages',
+      data: {'text': text, 'client_id': clientId, 'input': input},
+    ),
+    (d) {
+      final m = d as Map<String, dynamic>;
+      return (
+        user: Message.fromJson(m['user_message'] as Map<String, dynamic>),
+        tutor: Message.fromJson(m['tutor_message'] as Map<String, dynamic>),
       );
+    },
+  );
 
   ({Conversation conversation, List<Message> messages}) _thread(dynamic d) {
     final m = d as Map<String, dynamic>;
@@ -129,19 +134,19 @@ class ChattyApi {
   // --- Words ---
 
   Future<WordCard> lookupWord(String word, String context) => _call(
-        () => _dio.post('/v1/words/lookup', data: {'word': word, 'context': context}),
-        (d) => WordCard.fromJson(d as Map<String, dynamic>),
-      );
+    () => _dio.post('/v1/words/lookup', data: {'word': word, 'context': context}),
+    (d) => WordCard.fromJson(d as Map<String, dynamic>),
+  );
 
   Future<List<SavedWord>> getWords() => _call(
-        () => _dio.get('/v1/words'),
-        (d) => (d as List).map((e) => SavedWord.fromJson(e as Map<String, dynamic>)).toList(),
-      );
+    () => _dio.get('/v1/words'),
+    (d) => (d as List).map((e) => SavedWord.fromJson(e as Map<String, dynamic>)).toList(),
+  );
 
   Future<SavedWord> saveWord(WordCard card, String context) => _call(
-        () => _dio.post('/v1/words', data: {...card.toJson(), 'context': context}),
-        (d) => SavedWord.fromJson(d as Map<String, dynamic>),
-      );
+    () => _dio.post('/v1/words', data: {...card.toJson(), 'context': context}),
+    (d) => SavedWord.fromJson(d as Map<String, dynamic>),
+  );
 
   Future<void> deleteWord(String id) => _call(() => _dio.delete('/v1/words/$id'), (_) {});
 }

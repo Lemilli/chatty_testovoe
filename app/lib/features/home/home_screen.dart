@@ -4,30 +4,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/catalog.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'shell.dart';
 
-String timeAgo(DateTime t) {
+String timeAgo(S s, DateTime t) {
   final now = DateTime.now();
   final diff = now.difference(t);
-  if (diff.inMinutes < 1) return 'Just now';
-  if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+  if (diff.inMinutes < 1) return s.justNow;
+  if (diff.inMinutes < 60) return s.minutesAgo(diff.inMinutes);
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(t.year, t.month, t.day);
-  if (day == today) return DateFormat('h:mm a').format(t);
-  if (today.difference(day).inDays == 1) return 'Yesterday';
-  if (today.difference(day).inDays < 7) return DateFormat('EEE').format(t);
-  return DateFormat('MMM d').format(t);
+  if (day == today) return DateFormat.jm(s.localeName).format(t);
+  if (today.difference(day).inDays == 1) return s.yesterday;
+  if (today.difference(day).inDays < 7) return s.dateFormat('EEE').format(t);
+  return DateFormat.MMMd(s.localeName).format(t);
 }
 
-String greeting(DateTime now) {
-  final h = now.hour;
-  if (h >= 5 && h < 12) return 'Good morning';
-  if (h >= 12 && h < 18) return 'Good afternoon';
-  return 'Good evening';
+/// "Travel · your best trip" (or "Free talk").
+String topicLine(S s, String? topicId) {
+  if (topicId == null || !topics.any((t) => t.id == topicId)) return s.freeTalk;
+  final sub = s.topicSubtitle(topicId);
+  return '${s.topicTitle(topicId)} · ${sub[0].toLowerCase()}${sub.substring(1)}';
 }
 
 class HomeScreen extends ConsumerWidget {
@@ -37,6 +38,7 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
+    final s = context.s;
     final conversations = ref.watch(conversationsProvider);
     final stats = ref.watch(statsProvider);
     final now = DateTime.now();
@@ -45,49 +47,60 @@ class HomeScreen extends ConsumerWidget {
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       slivers: [
-        CupertinoSliverRefreshControl(onRefresh: () async {
-          ref.invalidate(statsProvider);
-          ref.invalidate(conversationsProvider);
-          await ref.read(conversationsProvider.future).catchError((_) => <Conversation>[]);
-        }),
+        CupertinoSliverRefreshControl(
+          onRefresh: () async {
+            ref.invalidate(statsProvider);
+            ref.invalidate(conversationsProvider);
+            await ref.read(conversationsProvider.future).catchError((_) => <Conversation>[]);
+          },
+        ),
         SliverSafeArea(
           bottom: false,
           sliver: SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            sliver: SliverList.list(children: [
-              Text(DateFormat('EEEE, MMMM d').format(now).toUpperCase(),
-                  style: T.footnote.copyWith(color: c.text3, fontWeight: FontWeight.w600, letterSpacing: 0.3)),
-              const SizedBox(height: 2),
-              Text('${greeting(now)}, ${user.name}',
-                  style: T.largeTitle.copyWith(fontSize: 32, height: 38 / 32, letterSpacing: -0.6)),
-              const SizedBox(height: 16),
-              _StatsCard(stats: stats.value),
-              if (conversations.hasError && list.isEmpty) ...[
-                const SizedBox(height: 16),
-                _InlineError(
-                  message: 'Couldn’t load your conversations.',
-                  onRetry: () => ref.invalidate(conversationsProvider),
+            sliver: SliverList.list(
+              children: [
+                Text(
+                  DateFormat.MMMMEEEEd(s.localeName).format(now).toUpperCase(),
+                  style: T.footnote.copyWith(color: c.text3, fontWeight: FontWeight.w600, letterSpacing: 0.3),
                 ),
-              ],
-              if (list.isNotEmpty) ...[
-                const SizedBox(height: 24),
-                Text('Continue', style: T.title3),
-                const SizedBox(height: 10),
-                _ConversationCard(conversation: list.first, onTap: () => openChat(context, ref, conversationId: list.first.id)),
-              ],
-              const SizedBox(height: 12),
-              _FreeTalkButton(onTap: () => openChat(context, ref, topicId: null)),
-              const SizedBox(height: 28),
-              Row(
-                children: [
-                  Expanded(child: Text('Topics', style: T.title3)),
-                  Icon(CupertinoIcons.sparkles, size: 13, color: c.text3),
-                  const SizedBox(width: 4),
-                  Text('Chatty starts the chat', style: T.footnote.copyWith(color: c.text3)),
+                const SizedBox(height: 2),
+                Text(
+                  '${s.greeting(now)}, ${user.name}',
+                  style: T.largeTitle.copyWith(fontSize: 32, height: 38 / 32, letterSpacing: -0.6),
+                ),
+                const SizedBox(height: 16),
+                _StatsCard(stats: stats.value),
+                if (conversations.hasError && list.isEmpty) ...[
+                  const SizedBox(height: 16),
+                  _InlineError(
+                    message: s.couldntLoadConversations,
+                    onRetry: () => ref.invalidate(conversationsProvider),
+                  ),
                 ],
-              ),
-              const SizedBox(height: 10),
-            ]),
+                if (list.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  Text(s.continueSection, style: T.title3),
+                  const SizedBox(height: 10),
+                  _ConversationCard(
+                    conversation: list.first,
+                    onTap: () => openChat(context, ref, conversationId: list.first.id),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                _FreeTalkButton(onTap: () => openChat(context, ref, topicId: null)),
+                const SizedBox(height: 28),
+                Row(
+                  children: [
+                    Expanded(child: Text(s.topicsSection, style: T.title3)),
+                    Icon(CupertinoIcons.sparkles, size: 13, color: c.text3),
+                    const SizedBox(width: 4),
+                    Text(s.chattyStartsTheChat, style: T.footnote.copyWith(color: c.text3)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+            ),
           ),
         ),
         SliverPadding(
@@ -110,50 +123,58 @@ class HomeScreen extends ConsumerWidget {
         if (list.length > 1)
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 28, 16, 0),
-            sliver: SliverList.list(children: [
-              Text('Recent conversations', style: T.title3),
-              const SizedBox(height: 10),
-              for (final conv in list.skip(1))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Dismissible(
-                    key: ValueKey(conv.id),
-                    direction: DismissDirection.endToStart,
-                    background: Container(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 22),
-                      decoration: BoxDecoration(color: c.danger, borderRadius: BorderRadius.circular(R.card)),
-                      child: const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(CupertinoIcons.trash, color: Colors.white, size: 20),
-                          SizedBox(height: 2),
-                          Text('Delete', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
-                        ],
+            sliver: SliverList.list(
+              children: [
+                Text(s.recentConversations, style: T.title3),
+                const SizedBox(height: 10),
+                for (final conv in list.skip(1))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Dismissible(
+                      key: ValueKey(conv.id),
+                      direction: DismissDirection.endToStart,
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 22),
+                        decoration: BoxDecoration(color: c.danger, borderRadius: BorderRadius.circular(R.card)),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(CupertinoIcons.trash, color: Colors.white, size: 20),
+                            const SizedBox(height: 2),
+                            Text(
+                              s.delete,
+                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      onDismissed: (_) async {
+                        try {
+                          await ref.read(apiProvider).deleteConversation(conv.id);
+                        } catch (e) {
+                          if (context.mounted) showToast(context, s.error(e));
+                        }
+                        ref.invalidate(conversationsProvider);
+                        ref.invalidate(statsProvider);
+                      },
+                      child: _ConversationCard(
+                        conversation: conv,
+                        compact: true,
+                        onTap: () => openChat(context, ref, conversationId: conv.id),
                       ),
                     ),
-                    onDismissed: (_) async {
-                      try {
-                        await ref.read(apiProvider).deleteConversation(conv.id);
-                      } catch (e) {
-                        if (context.mounted) showToast(context, '$e');
-                      }
-                      ref.invalidate(conversationsProvider);
-                      ref.invalidate(statsProvider);
-                    },
-                    child: _ConversationCard(
-                      conversation: conv,
-                      compact: true,
-                      onTap: () => openChat(context, ref, conversationId: conv.id),
-                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    s.swipeToDelete,
+                    textAlign: TextAlign.center,
+                    style: T.footnote.copyWith(color: c.text3),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('Swipe left on a conversation to delete it.',
-                    textAlign: TextAlign.center, style: T.footnote.copyWith(color: c.text3)),
-              ),
-            ]),
+              ],
+            ),
           ),
         SliverToBoxAdapter(child: SizedBox(height: 40 + MediaQuery.of(context).padding.bottom + 54)),
       ],
@@ -168,32 +189,33 @@ class _StatsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final l = context.s;
     final s = stats;
     Widget cell(String value, String label, {IconData? icon}) => Expanded(
-          child: Column(
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (icon != null) ...[Icon(icon, size: 16, color: c.accent), const SizedBox(width: 3)],
-                  Text(value, style: T.title2.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                ],
-              ),
-              Text(label, style: T.footnote.copyWith(color: c.text2, fontSize: 12)),
+              if (icon != null) ...[Icon(icon, size: 16, color: c.accent), const SizedBox(width: 3)],
+              Text(value, style: T.title2.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
             ],
           ),
-        );
+          Text(label, style: T.footnote.copyWith(color: c.text2, fontSize: 12)),
+        ],
+      ),
+    );
     Widget divider() => Container(width: 0.5, height: 32, color: c.sep);
     return CardBox(
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
       child: Row(
         children: [
           const Sticker('love', size: 64, semanticLabel: 'Chatty holding a heart'),
-          cell(s == null ? '—' : '${s.streakDays}', 'day streak', icon: CupertinoIcons.flame_fill),
+          cell(s == null ? '—' : '${s.streakDays}', l.dayStreak, icon: CupertinoIcons.flame_fill),
           divider(),
-          cell(s == null ? '—' : '${s.wordsToday}', 'words today'),
+          cell(s == null ? '—' : '${s.wordsToday}', l.wordsToday),
           divider(),
-          cell(s?.accuracy == null || s!.messagesTotal == 0 ? '—' : '${(s.accuracy! * 100).round()}%', 'accuracy'),
+          cell(s?.accuracy == null || s!.messagesTotal == 0 ? '—' : '${(s.accuracy! * 100).round()}%', l.accuracy),
         ],
       ),
     );
@@ -209,10 +231,9 @@ class _ConversationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final s = context.s;
     final topic = topicById(conversation.topicId);
-    final title = conversation.topicId == null
-        ? 'Free talk'
-        : '${topic.title} · ${topic.subtitle[0].toLowerCase()}${topic.subtitle.substring(1)}';
+    final title = topicLine(s, conversation.topicId);
     return GestureDetector(
       onTap: onTap,
       child: CardBox(
@@ -233,14 +254,16 @@ class _ConversationCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(title, style: T.headline, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      Expanded(
+                        child: Text(title, style: T.headline, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
                       const SizedBox(width: 8),
-                      Text(timeAgo(conversation.updatedAt), style: T.footnote.copyWith(color: c.text3)),
+                      Text(timeAgo(s, conversation.updatedAt), style: T.footnote.copyWith(color: c.text3)),
                     ],
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    conversation.lastMessagePreview.isEmpty ? 'Say hi to Chatty' : conversation.lastMessagePreview,
+                    conversation.lastMessagePreview.isEmpty ? s.sayHi : conversation.lastMessagePreview,
                     style: T.subhead.copyWith(color: c.text2),
                     maxLines: compact ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
@@ -268,9 +291,10 @@ class _FreeTalkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.s;
     return Semantics(
       button: true,
-      label: 'Free talk. Chat with Chatty about anything',
+      label: '${s.freeTalk}. ${s.freeTalkSubtitle}',
       child: GestureDetector(
         onTap: onTap,
         child: Container(
@@ -293,9 +317,8 @@ class _FreeTalkButton extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Free talk', style: T.headline.copyWith(color: Colors.white)),
-                    Text('Chat with Chatty about anything',
-                        style: T.footnote.copyWith(color: Colors.white.withValues(alpha: 0.85))),
+                    Text(s.freeTalk, style: T.headline.copyWith(color: Colors.white)),
+                    Text(s.freeTalkSubtitle, style: T.footnote.copyWith(color: Colors.white.withValues(alpha: 0.85))),
                   ],
                 ),
               ),
@@ -317,9 +340,10 @@ class _TopicTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final s = context.s;
     return Semantics(
       button: true,
-      label: '${topic.title}. ${topic.subtitle}',
+      label: '${s.topicTitle(topic.id)}. ${s.topicSubtitle(topic.id)}',
       child: GestureDetector(
         onTap: onTap,
         child: CardBox(
@@ -336,13 +360,24 @@ class _TopicTile extends StatelessWidget {
                     child: Icon(topic.icon, size: 15, color: c.accent),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(child: Text(topic.title, style: T.headline.copyWith(fontSize: 16), maxLines: 2, overflow: TextOverflow.ellipsis)),
+                  Expanded(
+                    child: Text(
+                      s.topicTitle(topic.id),
+                      style: T.headline.copyWith(fontSize: 16),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
               Expanded(
-                child: Text(topic.subtitle,
-                    style: T.footnote.copyWith(color: c.text2), maxLines: 2, overflow: TextOverflow.ellipsis),
+                child: Text(
+                  s.topicSubtitle(topic.id),
+                  style: T.footnote.copyWith(color: c.text2),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
@@ -366,8 +401,16 @@ class _InlineError extends StatelessWidget {
         children: [
           Icon(CupertinoIcons.wifi_exclamationmark, size: 18, color: c.text2),
           const SizedBox(width: 10),
-          Expanded(child: Text(message, style: T.subhead.copyWith(color: c.text2))),
-          TextButton(onPressed: onRetry, child: Text('Retry', style: T.subhead.copyWith(color: c.accent, fontWeight: FontWeight.w600))),
+          Expanded(
+            child: Text(message, style: T.subhead.copyWith(color: c.text2)),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            child: Text(
+              context.s.retry,
+              style: T.subhead.copyWith(color: c.accent, fontWeight: FontWeight.w600),
+            ),
+          ),
         ],
       ),
     );

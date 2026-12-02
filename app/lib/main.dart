@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import 'core/l10n.dart';
 import 'core/providers.dart';
 import 'core/theme.dart';
 import 'core/widgets.dart';
@@ -14,6 +17,8 @@ import 'features/onboarding/onboarding.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  await initializeDateFormatting('en');
+  await initializeDateFormatting('ru');
 
   // No registration: the device is the account.
   var deviceId = prefs.getString('device_id');
@@ -27,27 +32,39 @@ Future<void> main() async {
     timezone = (await FlutterTimezone.getLocalTimezone()).identifier;
   } catch (_) {}
 
-  runApp(ProviderScope(
-    // Errors are shown to the user with an explicit "Try again"; no silent background retries.
-    retry: (_, _) => null,
-    overrides: [
-      prefsProvider.overrideWithValue(prefs),
-      sessionProvider.overrideWithValue((deviceId: deviceId, timezone: timezone)),
-    ],
-    child: const ChattyApp(),
-  ));
+  runApp(
+    ProviderScope(
+      // Errors are shown to the user with an explicit "Try again"; no silent background retries.
+      retry: (_, _) => null,
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        sessionProvider.overrideWithValue((deviceId: deviceId, timezone: timezone)),
+      ],
+      child: const ChattyApp(),
+    ),
+  );
 }
 
-class ChattyApp extends StatelessWidget {
+class ChattyApp extends ConsumerWidget {
   const ChattyApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(appLangProvider);
     return MaterialApp(
       title: 'Chatty',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(ChattyColors.light),
       darkTheme: buildTheme(ChattyColors.dark),
+      // System widgets (text selection menu, dialogs) follow the interface language too.
+      locale: Locale(lang.code),
+      supportedLocales: const [Locale('en'), Locale('ru')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (context, child) => L10n(strings: S.of(lang), child: child!),
       home: const RootGate(),
     );
   }
@@ -67,12 +84,9 @@ class RootGate extends ConsumerWidget {
       AsyncData(value: final user?) => MainShell(key: const ValueKey('main'), user: user),
       AsyncData() => const OnboardingFlow(key: ValueKey('onboarding')),
       AsyncError(:final error) => Scaffold(
-          key: const ValueKey('error'),
-          body: ErrorView(
-            message: '$error',
-            onRetry: () => ref.read(profileProvider.notifier).retry(),
-          ),
-        ),
+        key: const ValueKey('error'),
+        body: ErrorView(message: context.s.error(error), onRetry: () => ref.read(profileProvider.notifier).retry()),
+      ),
       _ => Scaffold(key: const ValueKey('loading'), backgroundColor: c.bg),
     };
     return AnimatedSwitcher(duration: const Duration(milliseconds: 300), child: child);

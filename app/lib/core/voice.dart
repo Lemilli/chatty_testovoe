@@ -126,10 +126,15 @@ class AppleSpeechInput implements SpeechInput {
     if (code.contains('network') || code.contains('server') || code.contains('retry') || code.contains('connection')) {
       return VoiceFailure.network;
     }
-    if (code.contains('busy') || code.contains('already_active') || code.contains('listen_failed') || code.contains('audio')) {
+    if (code.contains('busy') ||
+        code.contains('already_active') ||
+        code.contains('listen_failed') ||
+        code.contains('audio')) {
       return VoiceFailure.busy;
     }
-    if (code.contains('language') || code.contains('assets') || code.contains('disabled')) return VoiceFailure.unavailable;
+    if (code.contains('language') || code.contains('assets') || code.contains('disabled')) {
+      return VoiceFailure.unavailable;
+    }
     return VoiceFailure.busy;
   }
 

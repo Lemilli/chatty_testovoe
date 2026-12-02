@@ -20,7 +20,12 @@ const _user = User(
 );
 
 /// Pumps frames until [finder] matches or [timeout] passes.
-Future<void> waitFor(WidgetTester tester, Finder finder, {Duration timeout = const Duration(seconds: 10), String? what}) async {
+Future<void> waitFor(
+  WidgetTester tester,
+  Finder finder, {
+  Duration timeout = const Duration(seconds: 10),
+  String? what,
+}) async {
   final end = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(end)) {
     await tester.pump(const Duration(milliseconds: 200));
@@ -61,13 +66,20 @@ void main() {
 
       // ignore: avoid_print
       print('E2E_SAY_NOW:$phrase');
-      await waitFor(tester, find.textContaining(RegExp(keyword, caseSensitive: false)),
-          timeout: const Duration(seconds: 25), what: 'take ${i + 1}: "$keyword" in the live transcript');
+      await waitFor(
+        tester,
+        find.textContaining(RegExp(keyword, caseSensitive: false)),
+        timeout: const Duration(seconds: 25),
+        what: 'take ${i + 1}: "$keyword" in the live transcript',
+      );
       await settle(tester, 15); // let the sentence finish
 
       await tester.tap(find.text('Done'));
-      await waitFor(tester, find.textContaining('From your voice', findRichText: true),
-          what: 'take ${i + 1}: the transcript to land in the message field');
+      await waitFor(
+        tester,
+        find.textContaining('From your voice', findRichText: true),
+        what: 'take ${i + 1}: the transcript to land in the message field',
+      );
 
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller!.text.toLowerCase(), contains(keyword.toLowerCase()), reason: 'take ${i + 1}');

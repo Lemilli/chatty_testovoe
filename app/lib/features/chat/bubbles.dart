@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -45,15 +46,20 @@ class _TappableTextState extends State<TappableText> {
       final rec = TapGestureRecognizer()..onTap = () => widget.onWordTap(word);
       _recognizers.add(rec);
       final isHighlighted = widget.highlighted != null && word.toLowerCase() == widget.highlighted!.toLowerCase();
-      spans.add(TextSpan(
-        text: word,
-        recognizer: rec,
-        style: isHighlighted ? TextStyle(backgroundColor: c.accentTint, color: c.accent) : null,
-      ));
+      spans.add(
+        TextSpan(
+          text: word,
+          recognizer: rec,
+          style: isHighlighted ? TextStyle(backgroundColor: c.accentTint, color: c.accent) : null,
+        ),
+      );
       last = m.end;
     }
     if (last < widget.text.length) spans.add(TextSpan(text: widget.text.substring(last)));
-    return Text.rich(TextSpan(children: spans), style: widget.style ?? T.body.copyWith(color: c.text));
+    return Text.rich(
+      TextSpan(children: spans),
+      style: widget.style ?? T.body.copyWith(color: c.text),
+    );
   }
 }
 
@@ -123,8 +129,10 @@ class TutorBubble extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Container(height: 1, color: c.sep, margin: const EdgeInsets.only(top: 10, bottom: 9)),
-                                  Text(message.translation!,
-                                      style: T.body.copyWith(fontSize: 16, height: 23 / 16, color: c.text2)),
+                                  Text(
+                                    message.translation!,
+                                    style: T.body.copyWith(fontSize: 16, height: 23 / 16, color: c.text2),
+                                  ),
                                 ],
                               )
                             : const SizedBox(width: double.infinity),
@@ -136,16 +144,16 @@ class TutorBubble extends StatelessWidget {
                   spacing: 6,
                   children: [
                     Pill(
-                      label: isPlaying ? 'Stop' : 'Play',
+                      label: isPlaying ? context.s.stop : context.s.play,
                       icon: isPlaying ? CupertinoIcons.stop_fill : CupertinoIcons.play_fill,
                       tone: isPlaying ? PillTone.accent : PillTone.neutral,
                       progress: isPlaying ? playProgress : null,
-                      semanticLabel: isPlaying ? 'Stop reading aloud' : 'Read aloud',
+                      semanticLabel: isPlaying ? context.s.stopReading : context.s.readAloud,
                       onTap: onPlay,
                     ),
                     if (message.translation != null)
                       Pill(
-                        label: showTranslation ? 'Hide translation' : 'Translate',
+                        label: showTranslation ? context.s.hideTranslation : context.s.translate,
                         icon: CupertinoIcons.globe,
                         tone: showTranslation ? PillTone.accent : PillTone.neutral,
                         onTap: onToggleTranslation,
@@ -162,7 +170,13 @@ class TutorBubble extends StatelessWidget {
 }
 
 class UserBubble extends StatelessWidget {
-  const UserBubble({super.key, required this.message, required this.onExplain, required this.onRetry, required this.onDiscard});
+  const UserBubble({
+    super.key,
+    required this.message,
+    required this.onExplain,
+    required this.onRetry,
+    required this.onDiscard,
+  });
   final Message message;
   final VoidCallback onExplain;
   final VoidCallback onRetry;
@@ -183,13 +197,19 @@ class UserBubble extends StatelessWidget {
         children: [
           Text(message.text, style: T.body.copyWith(color: c.text2)),
           Container(height: 1, color: c.accentLine, margin: const EdgeInsets.symmetric(vertical: 8)),
-          Text('IN ENGLISH', style: T.caption.copyWith(color: c.ins, letterSpacing: 0.3)),
+          Text(context.s.inEnglishLabel, style: T.caption.copyWith(color: c.ins, letterSpacing: 0.3)),
           const SizedBox(height: 2),
-          Text(corr.correctedText, style: T.body.copyWith(color: c.ins, fontWeight: FontWeight.w600, height: 25 / 17)),
+          Text(
+            corr.correctedText,
+            style: T.body.copyWith(color: c.ins, fontWeight: FontWeight.w600, height: 25 / 17),
+          ),
         ],
       );
     } else {
-      content = Text(message.text, style: T.body.copyWith(color: c.text, height: 27 / 17));
+      content = Text(
+        message.text,
+        style: T.body.copyWith(color: c.text, height: 27 / 17),
+      );
     }
 
     final fixes = corr?.edits.length ?? 0;
@@ -226,11 +246,19 @@ class UserBubble extends StatelessWidget {
                 alignment: WrapAlignment.end,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text('Not sent', style: T.footnote.copyWith(color: c.danger, fontWeight: FontWeight.w600, fontSize: 14)),
+                  Text(
+                    context.s.notSent,
+                    style: T.footnote.copyWith(color: c.danger, fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
                   Text('  ·  ', style: T.footnote.copyWith(color: c.text3)),
-                  _TextAction(label: 'Retry', icon: CupertinoIcons.arrow_clockwise, color: c.accent, onTap: onRetry),
+                  _TextAction(
+                    label: context.s.retry,
+                    icon: CupertinoIcons.arrow_clockwise,
+                    color: c.accent,
+                    onTap: onRetry,
+                  ),
                   Text('  ·  ', style: T.footnote.copyWith(color: c.text3)),
-                  _TextAction(label: 'Delete', color: c.text2, onTap: onDiscard),
+                  _TextAction(label: context.s.delete, color: c.text2, onTap: onDiscard),
                 ],
               ),
             )
@@ -246,19 +274,19 @@ class UserBubble extends StatelessWidget {
                     children: [
                       Icon(CupertinoIcons.mic, size: 13, color: c.text3),
                       const SizedBox(width: 3),
-                      Text('Voice', style: T.footnote.copyWith(color: c.text3)),
+                      Text(context.s.voiceLabel, style: T.footnote.copyWith(color: c.text3)),
                     ],
                   ),
                 if (corr == null)
                   const SizedBox(height: 44)
                 else if (corr.isPerfect)
-                  const Pill(label: 'Perfect', icon: CupertinoIcons.checkmark_alt, tone: PillTone.success)
+                  Pill(label: context.s.perfect, icon: CupertinoIcons.checkmark_alt, tone: PillTone.success)
                 else
                   Pill(
-                    label: corr.type == CorrectionType.translated ? 'In English' : 'Explain',
+                    label: corr.type == CorrectionType.translated ? context.s.inEnglish : context.s.explain,
                     icon: CupertinoIcons.book,
                     tone: PillTone.neutral,
-                    trailing: corr.type == CorrectionType.fixed && fixes > 0 ? '$fixes ${fixes == 1 ? 'fix' : 'fixes'}' : null,
+                    trailing: corr.type == CorrectionType.fixed && fixes > 0 ? context.s.fixes(fixes) : null,
                     onTap: onExplain,
                   ),
               ],
@@ -280,19 +308,22 @@ class _TextAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 3)],
-              Text(label, style: T.footnote.copyWith(color: color, fontWeight: FontWeight.w600, fontSize: 14)),
-            ],
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 3)],
+          Text(
+            label,
+            style: T.footnote.copyWith(color: color, fontWeight: FontWeight.w600, fontSize: 14),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }
 
 /// "Chatty is thinking…" — avatar + three bouncing dots.
@@ -317,7 +348,7 @@ class _ThinkingBubbleState extends State<ThinkingBubble> with SingleTickerProvid
     final c = context.c;
     return Semantics(
       liveRegion: true,
-      label: 'Chatty is thinking',
+      label: context.s.chattyIsThinking,
       child: Row(
         children: [
           const ChattyAvatar(size: 28, state: AvatarState.thinking),
@@ -331,28 +362,30 @@ class _ThinkingBubbleState extends State<ThinkingBubble> with SingleTickerProvid
                 children: [
                   for (var i = 0; i < 3; i++) ...[
                     if (i > 0) const SizedBox(width: 5),
-                    Builder(builder: (context) {
-                      final t = ((_ctl.value - i * 0.15) % 1.0);
-                      final up = t < 0.4 ? Curves.easeInOut.transform(1 - (t - 0.2).abs() / 0.2) : 0.0;
-                      return Transform.translate(
-                        offset: Offset(0, -3 * up.clamp(0.0, 1.0)),
-                        child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: c.text3.withValues(alpha: 0.35 + 0.65 * up.clamp(0.0, 1.0)),
-                            shape: BoxShape.circle,
+                    Builder(
+                      builder: (context) {
+                        final t = ((_ctl.value - i * 0.15) % 1.0);
+                        final up = t < 0.4 ? Curves.easeInOut.transform(1 - (t - 0.2).abs() / 0.2) : 0.0;
+                        return Transform.translate(
+                          offset: Offset(0, -3 * up.clamp(0.0, 1.0)),
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: c.text3.withValues(alpha: 0.35 + 0.65 * up.clamp(0.0, 1.0)),
+                              shape: BoxShape.circle,
+                            ),
                           ),
-                        ),
-                      );
-                    }),
+                        );
+                      },
+                    ),
                   ],
                 ],
               ),
             ),
           ),
           const SizedBox(width: 10),
-          Text('Chatty is thinking…', style: T.footnote.copyWith(color: c.text3)),
+          Text(context.s.chattyIsThinking, style: T.footnote.copyWith(color: c.text3)),
         ],
       ),
     );
@@ -372,7 +405,7 @@ class QuickReplies extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text('Tap to answer', style: T.footnote.copyWith(color: c.text3)),
+          Text(context.s.tapToAnswer, style: T.footnote.copyWith(color: c.text3)),
           const SizedBox(height: 8),
           Wrap(
             alignment: WrapAlignment.end,
@@ -409,10 +442,15 @@ class DateSeparator extends StatelessWidget {
     final c = context.c;
     return Center(
       child: Text.rich(
-        TextSpan(children: [
-          TextSpan(text: label, style: const TextStyle(fontWeight: FontWeight.w600)),
-          TextSpan(text: ' $time'),
-        ]),
+        TextSpan(
+          children: [
+            TextSpan(
+              text: label,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            TextSpan(text: ' $time'),
+          ],
+        ),
         style: T.footnote.copyWith(color: c.text3),
       ),
     );

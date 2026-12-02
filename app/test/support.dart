@@ -19,14 +19,14 @@ class FakeApi implements ChattyApi {
   final created = <String?>[];
 
   static Conversation conv(String? topic) => Conversation(
-        id: 'c1',
-        topicId: topic,
-        title: 'Travel',
-        subtitle: 'Your best trip',
-        lastMessagePreview: '',
-        messageCount: 1,
-        updatedAt: DateTime.now(),
-      );
+    id: 'c1',
+    topicId: topic,
+    title: 'Travel',
+    subtitle: 'Your best trip',
+    lastMessagePreview: '',
+    messageCount: 1,
+    updatedAt: DateTime.now(),
+  );
 
   static final opening = Message(
     id: 't0',
@@ -63,11 +63,15 @@ class FakeApi implements ChattyApi {
       (conversation: conv('travel'), messages: [opening]);
 
   @override
-  Future<({Message user, Message tutor})> sendMessage(String conversationId,
-      {required String text, required String clientId, required String input}) async {
+  Future<({Message user, Message tutor})> sendMessage(
+    String conversationId, {
+    required String text,
+    required String clientId,
+    required String input,
+  }) async {
     sends++;
     lastInput = input;
-    if (offline) throw const ApiException('offline', isOffline: true);
+    if (offline) throw const ApiException('offline', kind: ApiErrorKind.offline);
     final perfect = !text.contains('visit Turkey');
     return (
       user: Message(
@@ -78,7 +82,12 @@ class FakeApi implements ChattyApi {
         clientId: clientId,
         input: input,
         correction: perfect
-            ? Correction(type: CorrectionType.none, correctedText: text, segments: [Segment(SegmentType.equal, text)], edits: const [])
+            ? Correction(
+                type: CorrectionType.none,
+                correctedText: text,
+                segments: [Segment(SegmentType.equal, text)],
+                edits: const [],
+              )
             : const Correction(
                 type: CorrectionType.fixed,
                 correctedText: 'I visited Turkey last summer.',
@@ -88,7 +97,9 @@ class FakeApi implements ChattyApi {
                   Segment(SegmentType.ins, 'visited'),
                   Segment(SegmentType.equal, 'Turkey last summer.'),
                 ],
-                edits: [Edit(from: 'visit', to: 'visited', category: 'Tense', rule: 'Прошлое лето — нужен Past Simple.')],
+                edits: [
+                  Edit(from: 'visit', to: 'visited', category: 'Tense', rule: 'Прошлое лето — нужен Past Simple.'),
+                ],
               ),
       ),
       tutor: Message(
@@ -114,8 +125,12 @@ class FakeApi implements ChattyApi {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
 }
 
-Future<ProviderContainer> pumpApp(WidgetTester tester, FakeApi api,
-    {Size? size = const Size(393, 852), SpeechInput? speech}) async {
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester,
+  FakeApi api, {
+  Size? size = const Size(393, 852),
+  SpeechInput? speech,
+}) async {
   // On a real simulator (integration tests) keep the device's own screen size.
   if (size != null) {
     tester.view.physicalSize = size * 3;
@@ -124,16 +139,18 @@ Future<ProviderContainer> pumpApp(WidgetTester tester, FakeApi api,
   }
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  await tester.pumpWidget(ProviderScope(
-    retry: (_, _) => null,
-    overrides: [
-      prefsProvider.overrideWithValue(prefs),
-      sessionProvider.overrideWithValue((deviceId: 'test-device', timezone: 'UTC')),
-      apiProvider.overrideWithValue(api),
-      if (speech != null) speechInputProvider.overrideWithValue(speech),
-    ],
-    child: const ChattyApp(),
-  ));
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        sessionProvider.overrideWithValue((deviceId: 'test-device', timezone: 'UTC')),
+        apiProvider.overrideWithValue(api),
+        if (speech != null) speechInputProvider.overrideWithValue(speech),
+      ],
+      child: const ChattyApp(),
+    ),
+  );
   await tester.pump(const Duration(milliseconds: 500));
   return ProviderScope.containerOf(tester.element(find.byType(ChattyApp)));
 }
@@ -144,7 +161,6 @@ Future<void> settle(WidgetTester tester, [int frames = 12]) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
-
 
 /// Scripted speech recognizer: the test decides when the mic opens, what is heard and when it stops.
 class FakeSpeechInput implements SpeechInput {
@@ -190,4 +206,3 @@ class FakeSpeechInput implements SpeechInput {
     scheduleMicrotask(() => emit(const VoiceDone()));
   }
 }
-

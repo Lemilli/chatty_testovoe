@@ -31,32 +31,8 @@ class Language {
   final String code, name, nativeName;
 }
 
-/// The three most common choices are shown first in onboarding; the rest live under "More languages".
-const featuredLanguages = <Language>[
-  Language('ru', 'Russian', 'Русский'),
-  Language('kk', 'Kazakh', 'Қазақша'),
-  Language('uk', 'Ukrainian', 'Українська'),
-];
-
-const moreLanguages = <Language>[
-  Language('uz', 'Uzbek', 'Oʻzbekcha'),
-  Language('ky', 'Kyrgyz', 'Кыргызча'),
-  Language('be', 'Belarusian', 'Беларуская'),
-  Language('az', 'Azerbaijani', 'Azərbaycanca'),
-  Language('hy', 'Armenian', 'Հայերեն'),
-  Language('ka', 'Georgian', 'ქართული'),
-  Language('tr', 'Turkish', 'Türkçe'),
-  Language('de', 'German', 'Deutsch'),
-  Language('es', 'Spanish', 'Español'),
-  Language('fr', 'French', 'Français'),
-  Language('it', 'Italian', 'Italiano'),
-  Language('pt', 'Portuguese', 'Português'),
-  Language('pl', 'Polish', 'Polski'),
-  Language('ar', 'Arabic', 'العربية'),
-  Language('zh', 'Chinese', '中文'),
-  Language('ja', 'Japanese', '日本語'),
-  Language('ko', 'Korean', '한국어'),
-];
+/// Languages for explanations, translations and word cards.
+const explanationLanguages = <Language>[Language('ru', 'Russian', 'Русский'), Language('en', 'English', 'English')];
 
 Language languageByCode(String code) =>
-    [...featuredLanguages, ...moreLanguages].firstWhere((l) => l.code == code, orElse: () => featuredLanguages.first);
+    explanationLanguages.firstWhere((l) => l.code == code, orElse: () => explanationLanguages.first);

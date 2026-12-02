@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/catalog.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -17,20 +18,28 @@ class SettingsScreen extends ConsumerWidget {
     try {
       await ref.read(profileProvider.notifier).patch(updated, body);
     } catch (e) {
-      if (context.mounted) showToast(context, 'Couldn’t save: $e');
+      if (context.mounted) showToast(context, context.s.couldntSave(context.s.error(e)));
     }
   }
 
   Future<void> _reset(BuildContext context, WidgetRef ref) async {
+    final s = context.s;
     final ok = await showCupertinoDialog<bool>(
       context: context,
       builder: (context) => CupertinoAlertDialog(
-        title: const Text('Reset all progress?'),
-        content: const Text(
-            'This deletes your conversations, saved words and streak. Your name and level stay. This can’t be undone.'),
+        title: Text(s.resetTitle),
+        content: Text(s.resetBody),
         actions: [
-          CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(context, true), child: const Text('Reset progress')),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(s.cancel),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(s.resetProgress),
+          ),
         ],
       ),
     );
@@ -40,180 +49,208 @@ class SettingsScreen extends ConsumerWidget {
       ref.invalidate(conversationsProvider);
       ref.invalidate(statsProvider);
       ref.invalidate(wordsProvider);
-      if (context.mounted) showToast(context, 'Progress reset. Fresh start!');
+      if (context.mounted) showToast(context, s.resetDone);
     } catch (e) {
-      if (context.mounted) showToast(context, '$e');
+      if (context.mounted) showToast(context, s.error(e));
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
+    final l = context.s;
+    final lang = ref.watch(appLangProvider);
     final s = user.settings;
-    final interests = user.interests.map((id) => topicById(id).title).toList();
+    final interests = user.interests.map(l.topicTitle).toList();
     final interestsLabel = interests.isEmpty
-        ? 'None'
+        ? l.none
         : interests.length <= 2
-            ? interests.join(', ')
-            : '${interests.take(2).join(', ')} +${interests.length - 2}';
+        ? interests.join(', ')
+        : '${interests.take(2).join(', ')} +${interests.length - 2}';
 
     return SafeArea(
       bottom: false,
       child: ListView(
         padding: EdgeInsets.fromLTRB(16, 12, 16, 60 + MediaQuery.of(context).padding.bottom),
         children: [
-          Text('Settings', style: T.largeTitle),
+          Text(l.settings, style: T.largeTitle),
           const SizedBox(height: 20),
-          const SectionLabel('Profile'),
-          GroupedList(children: [
-            ListRow(
-              icon: CupertinoIcons.person,
-              title: 'Name',
-              value: user.name,
-              chevron: true,
-              onTap: () async {
-                final name = await editName(context, initial: user.name);
-                if (name != null && name != user.name && context.mounted) {
-                  await _save(context, ref, user.copyWith(name: name), {'name': name});
-                }
-              },
-            ),
-            ListRow(
-              icon: CupertinoIcons.globe,
-              title: 'Native language',
-              value: languageByCode(user.nativeLanguage).name,
-              chevron: true,
-              onTap: () async {
-                final code = await pickLanguage(context, selected: user.nativeLanguage);
-                if (code != null && code != user.nativeLanguage && context.mounted) {
-                  await _save(context, ref, user.copyWith(nativeLanguage: code), {'native_language': code});
-                }
-              },
-            ),
-          ]),
-          const SizedBox(height: 24),
-          const SectionLabel('Learning'),
-          GroupedList(children: [
-            ListRow(
-              icon: CupertinoIcons.chart_bar_alt_fill,
-              title: 'Level',
-              value: '${user.level.title} · ${user.level.cefr}',
-              chevron: true,
-              onTap: () async {
-                final level = await pickLevel(context, selected: user.level);
-                if (level != null && level != user.level && context.mounted) {
-                  await _save(context, ref, user.copyWith(level: level), {'level': level.id});
-                }
-              },
-            ),
-            ListRow(
-              icon: CupertinoIcons.heart,
-              title: 'Interests',
-              value: interestsLabel,
-              chevron: true,
-              onTap: () async {
-                final picked = await pickInterests(context, selected: user.interests);
-                if (picked != null && context.mounted) {
-                  await _save(context, ref, user.copyWith(interests: picked), {'interests': picked});
-                }
-              },
-            ),
-          ]),
-          const SizedBox(height: 24),
-          const SectionLabel('Voice'),
-          GroupedList(children: [
-            ListRow(
-              icon: CupertinoIcons.speaker_2_fill,
-              title: 'Auto-play replies',
-              trailing: CupertinoSwitch(
-                value: s.autoplay,
-                activeTrackColor: c.accent,
-                onChanged: (v) => _save(context, ref, user.copyWith(settings: s.copyWith(autoplay: v)),
-                    {'settings': s.copyWith(autoplay: v).toJson()}),
+          SectionLabel(l.profile),
+          GroupedList(
+            children: [
+              ListRow(
+                icon: CupertinoIcons.person,
+                title: l.name,
+                value: user.name,
+                chevron: true,
+                onTap: () async {
+                  final name = await editName(context, initial: user.name);
+                  if (name != null && name != user.name && context.mounted) {
+                    await _save(context, ref, user.copyWith(name: name), {'name': name});
+                  }
+                },
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(color: c.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-                        child: Icon(CupertinoIcons.speedometer, size: 17, color: c.accent),
-                      ),
-                      const SizedBox(width: 12),
-                      Text('Speech speed', style: T.body.copyWith(height: 22 / 17)),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: CupertinoSlidingSegmentedControl<SpeechRate>(
-                      groupValue: s.speechRate,
-                      backgroundColor: c.fill,
-                      thumbColor: c.surface,
-                      children: {
-                        for (final r in SpeechRate.values)
-                          r: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Text(r.title,
-                                style: T.subhead.copyWith(
-                                    color: c.text, fontWeight: r == s.speechRate ? FontWeight.w600 : FontWeight.w400)),
+              ListRow(
+                icon: CupertinoIcons.textformat,
+                title: l.appLanguage,
+                value: lang.nativeName,
+                chevron: true,
+                onTap: () async {
+                  final picked = await pickAppLanguage(context, selected: lang);
+                  if (picked != null) ref.read(appLangProvider.notifier).set(picked);
+                },
+              ),
+              ListRow(
+                icon: CupertinoIcons.globe,
+                title: l.explanationsIn,
+                value: languageByCode(user.nativeLanguage).nativeName,
+                chevron: true,
+                onTap: () async {
+                  final code = await pickLanguage(context, selected: user.nativeLanguage);
+                  if (code != null && code != user.nativeLanguage && context.mounted) {
+                    await _save(context, ref, user.copyWith(nativeLanguage: code), {'native_language': code});
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          SectionLabel(l.learning),
+          GroupedList(
+            children: [
+              ListRow(
+                icon: CupertinoIcons.chart_bar_alt_fill,
+                title: l.level,
+                value: '${l.levelTitle_(user.level)} · ${user.level.cefr}',
+                chevron: true,
+                onTap: () async {
+                  final level = await pickLevel(context, selected: user.level);
+                  if (level != null && level != user.level && context.mounted) {
+                    await _save(context, ref, user.copyWith(level: level), {'level': level.id});
+                  }
+                },
+              ),
+              ListRow(
+                icon: CupertinoIcons.heart,
+                title: l.interests,
+                value: interestsLabel,
+                chevron: true,
+                onTap: () async {
+                  final picked = await pickInterests(context, selected: user.interests);
+                  if (picked != null && context.mounted) {
+                    await _save(context, ref, user.copyWith(interests: picked), {'interests': picked});
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          SectionLabel(l.voice),
+          GroupedList(
+            children: [
+              ListRow(
+                icon: CupertinoIcons.speaker_2_fill,
+                title: l.autoplay,
+                trailing: CupertinoSwitch(
+                  value: s.autoplay,
+                  activeTrackColor: c.accent,
+                  onChanged: (v) => _save(context, ref, user.copyWith(settings: s.copyWith(autoplay: v)), {
+                    'settings': s.copyWith(autoplay: v).toJson(),
+                  }),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: c.accent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                      },
-                      onValueChanged: (r) {
-                        if (r == null) return;
-                        _save(context, ref, user.copyWith(settings: s.copyWith(speechRate: r)),
-                            {'settings': s.copyWith(speechRate: r).toJson()});
-                      },
+                          child: Icon(CupertinoIcons.speedometer, size: 17, color: c.accent),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(l.speechSpeed, style: T.body.copyWith(height: 22 / 17)),
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: CupertinoSlidingSegmentedControl<SpeechRate>(
+                        groupValue: s.speechRate,
+                        backgroundColor: c.fill,
+                        thumbColor: c.surface,
+                        children: {
+                          for (final r in SpeechRate.values)
+                            r: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Text(
+                                l.speechRate(r),
+                                style: T.subhead.copyWith(
+                                  color: c.text,
+                                  fontWeight: r == s.speechRate ? FontWeight.w600 : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                        },
+                        onValueChanged: (r) {
+                          if (r == null) return;
+                          _save(context, ref, user.copyWith(settings: s.copyWith(speechRate: r)), {
+                            'settings': s.copyWith(speechRate: r).toJson(),
+                          });
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              s.autoplay ? 'Chatty reads each reply aloud as soon as it arrives.' : 'Tap Play under a reply to hear it.',
-              style: T.footnote.copyWith(color: c.text3),
-            ),
+            child: Text(s.autoplay ? l.autoplayOn : l.autoplayOff, style: T.footnote.copyWith(color: c.text3)),
           ),
           const SizedBox(height: 24),
-          const SectionLabel('Data'),
-          GroupedList(children: [
-            ListRow(
-              icon: CupertinoIcons.arrow_counterclockwise,
-              iconColor: c.danger,
-              title: 'Reset progress',
-              titleColor: c.danger,
-              onTap: () => _reset(context, ref),
-            ),
-          ]),
+          SectionLabel(l.data),
+          GroupedList(
+            children: [
+              ListRow(
+                icon: CupertinoIcons.arrow_counterclockwise,
+                iconColor: c.danger,
+                title: l.resetProgress,
+                titleColor: c.danger,
+                onTap: () => _reset(context, ref),
+              ),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text('Deletes conversations, saved words and your streak.', style: T.footnote.copyWith(color: c.text3)),
+            child: Text(l.resetProgressHint, style: T.footnote.copyWith(color: c.text3)),
           ),
           const SizedBox(height: 24),
-          const SectionLabel('About'),
-          GroupedList(children: [
-            ListRow(
-              icon: CupertinoIcons.info,
-              title: 'About Chatty',
-              value: 'Version 1.0',
-              onTap: () => showAboutDialog(
-                context: context,
-                applicationName: 'Chatty',
-                applicationVersion: '1.0',
-                applicationIcon: Image.asset('assets/images/avatar.png', width: 48, height: 48),
-                children: const [Text('Practice English by chatting with Chatty, your AI tutor. Test assignment build.')],
+          SectionLabel(l.about),
+          GroupedList(
+            children: [
+              ListRow(
+                icon: CupertinoIcons.info,
+                title: l.aboutChatty,
+                value: l.version,
+                onTap: () => showAboutDialog(
+                  context: context,
+                  applicationName: 'Chatty',
+                  applicationVersion: '1.0',
+                  applicationIcon: Image.asset('assets/images/avatar.png', width: 48, height: 48),
+                  children: [Text(l.aboutText)],
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
         ],
       ),
     );

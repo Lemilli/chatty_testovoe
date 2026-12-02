@@ -8,13 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/catalog.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/speech.dart';
 import '../../core/voice.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../home/home_screen.dart' show topicLine;
 import '../shared/pickers.dart';
 import 'bubbles.dart';
 import 'chat_controller.dart';
@@ -98,7 +99,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (r.reply != null) {
       _autoplay(r.reply!);
     } else if (r.error != null && !_chat.offline && mounted) {
-      showToast(context, '${r.error}');
+      showToast(context, context.s.error(r.error!));
     }
   }
 
@@ -150,21 +151,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _menu() async {
+    final s = context.s;
     final action = await showCupertinoModalPopup<String>(
       context: context,
       builder: (context) => CupertinoActionSheet(
         actions: [
-          CupertinoActionSheetAction(
-            onPressed: () => Navigator.pop(context, 'level'),
-            child: const Text('Change level'),
-          ),
+          CupertinoActionSheetAction(onPressed: () => Navigator.pop(context, 'level'), child: Text(s.changeLevel)),
           CupertinoActionSheetAction(
             isDestructiveAction: true,
             onPressed: () => Navigator.pop(context, 'delete'),
-            child: const Text('Delete conversation'),
+            child: Text(s.deleteConversation),
           ),
         ],
-        cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
       ),
     );
     if (!mounted || action == null) return;
@@ -175,7 +174,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (level == null || level == user.level || !mounted) return;
       try {
         await ref.read(profileProvider.notifier).patch(user.copyWith(level: level), {'level': level.id});
-        if (mounted) showToast(context, 'Got it — Chatty will talk at ${level.title} level from the next reply.');
+        if (mounted) showToast(context, s.levelChanged(s.levelTitle_(level)));
       } catch (e) {
         if (mounted) showToast(context, '$e');
       }
@@ -183,14 +182,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final ok = await showCupertinoDialog<bool>(
         context: context,
         builder: (context) => CupertinoAlertDialog(
-          title: const Text('Delete this conversation?'),
-          content: const Text('The messages will be gone for good. Your streak and saved words stay.'),
+          title: Text(s.deleteConversationTitle),
+          content: Text(s.deleteConversationBody),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            CupertinoDialogAction(onPressed: () => Navigator.pop(context, false), child: Text(s.cancel)),
             CupertinoDialogAction(
               isDestructiveAction: true,
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Delete'),
+              child: Text(s.delete),
             ),
           ],
         ),
@@ -282,8 +281,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget _body(ChattyColors c, Tts tts, SpeechRate rate) {
     if (_chat.loadError != null) {
       return ErrorView(
-        title: _chat.isNew ? 'Couldn’t start the chat' : 'Couldn’t open the chat',
-        message: '${_chat.loadError}',
+        title: _chat.isNew ? context.s.couldntStartChat : context.s.couldntOpenChat,
+        message: context.s.error(_chat.loadError!),
         onRetry: _load,
       );
     }
@@ -384,14 +383,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final d = DateTime(t.year, t.month, t.day);
+    final s = context.s;
     final label = d == today
-        ? 'Today'
+        ? s.today
         : today.difference(d).inDays == 1
-        ? 'Yesterday'
-        : DateFormat('EEE, MMM d').format(t);
+        ? s.yesterday
+        : DateFormat.MMMEd(s.localeName).format(t);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: DateSeparator(label: label, time: DateFormat('h:mm a').format(t)),
+      child: DateSeparator(label: label, time: DateFormat.jm(s.localeName).format(t)),
     );
   }
 }
@@ -406,13 +406,11 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
-    final topic = topicById(topicId);
-    final subtitle = isFree
-        ? 'Free talk'
-        : '${topic.title} · ${topic.subtitle[0].toLowerCase()}${topic.subtitle.substring(1)}';
+    final s = context.s;
+    final subtitle = isFree ? s.freeTalk : topicLine(s, topicId);
     final status = switch (avatarState) {
-      AvatarState.thinking => 'thinking…',
-      AvatarState.speaking => 'speaking…',
+      AvatarState.thinking => s.thinking,
+      AvatarState.speaking => s.speaking,
       AvatarState.idle => null,
     };
     return ClipRect(
@@ -431,7 +429,7 @@ class _Header extends StatelessWidget {
                 children: [
                   Semantics(
                     button: true,
-                    label: 'Back to Home',
+                    label: s.back,
                     child: GestureDetector(
                       onTap: () => Navigator.of(context).maybePop(),
                       child: SizedBox(
@@ -465,7 +463,7 @@ class _Header extends StatelessWidget {
                   if (onMenu != null)
                     Semantics(
                       button: true,
-                      label: 'Conversation options',
+                      label: s.conversationOptions,
                       child: GestureDetector(
                         onTap: onMenu,
                         child: Container(
@@ -513,10 +511,10 @@ class _OfflineBanner extends StatelessWidget {
               TextSpan(
                 children: [
                   TextSpan(
-                    text: 'You’re offline. ',
+                    text: context.s.offlineTitle,
                     style: TextStyle(fontWeight: FontWeight.w600, color: c.text),
                   ),
-                  const TextSpan(text: 'Your message is saved — tap Retry when you’re back online.'),
+                  TextSpan(text: context.s.offlineBody),
                 ],
               ),
               style: T.subhead.copyWith(color: c.text2),
@@ -567,7 +565,7 @@ class _ComposerState extends ConsumerState<_Composer> {
         widget.onVoiceText(t);
       },
       onFailure: (f) {
-        if (mounted) showToast(context, voiceFailureMessage(f));
+        if (mounted) showToast(context, context.s.voiceFailure(f));
       },
     )..addListener(_onChange);
     widget.controller.addListener(_onChange);
@@ -593,6 +591,7 @@ class _ComposerState extends ConsumerState<_Composer> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final s = context.s;
     final hasText = widget.controller.text.trim().isNotEmpty;
     final bottom = MediaQuery.of(context).padding.bottom;
 
@@ -600,9 +599,9 @@ class _ComposerState extends ConsumerState<_Composer> {
       final mm = _rec.seconds ~/ 60, ss = (_rec.seconds % 60).toString().padLeft(2, '0');
       final phase = _rec.phase;
       final status = switch (phase) {
-        RecordingPhase.starting => 'Turning on the microphone…',
-        RecordingPhase.finishing => 'Finishing…',
-        _ => 'Listening…',
+        RecordingPhase.starting => s.micStarting,
+        RecordingPhase.finishing => s.finishing,
+        _ => s.listening,
       };
       return Padding(
         padding: EdgeInsets.fromLTRB(16, 6, 16, math.max(bottom, 12)),
@@ -636,7 +635,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                   const SizedBox(height: 6),
                   Text(
                     _rec.transcript.isEmpty
-                        ? (phase == RecordingPhase.listening ? 'Start speaking in English…' : ' ')
+                        ? (phase == RecordingPhase.listening ? s.startSpeaking : ' ')
                         : _rec.transcript,
                     style: T.body.copyWith(color: _rec.transcript.isEmpty ? c.text3 : c.text),
                   ),
@@ -652,7 +651,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                 children: [
                   Semantics(
                     button: true,
-                    label: 'Cancel recording',
+                    label: s.cancelRecording,
                     child: GestureDetector(
                       onTap: _rec.cancel,
                       child: Container(
@@ -672,7 +671,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                   const SizedBox(width: 12),
                   Semantics(
                     button: true,
-                    label: 'Done',
+                    label: s.done,
                     child: GestureDetector(
                       onTap: phase == RecordingPhase.listening ? _rec.done : null,
                       child: AnimatedOpacity(
@@ -692,7 +691,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                                   ? const CupertinoActivityIndicator(color: Colors.white, radius: 8)
                                   : const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Colors.white),
                               const SizedBox(width: 6),
-                              Text('Done', style: T.headline.copyWith(color: Colors.white)),
+                              Text(s.done, style: T.headline.copyWith(color: Colors.white)),
                             ],
                           ),
                         ),
@@ -704,7 +703,7 @@ class _ComposerState extends ConsumerState<_Composer> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Your words go to the message field — edit before sending',
+              s.voiceGoesToField,
               style: T.footnote.copyWith(color: c.text3),
               textAlign: TextAlign.center,
             ),
@@ -725,7 +724,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                 ? Align(
                     alignment: Alignment.centerRight,
                     child: Pill(
-                      label: 'What to say?',
+                      label: s.whatToSay,
                       icon: CupertinoIcons.lightbulb,
                       tone: PillTone.hint,
                       onTap: () => widget.onHint(widget.hint!),
@@ -764,11 +763,11 @@ class _ComposerState extends ConsumerState<_Composer> {
                                   ),
                                 ),
                                 TextSpan(
-                                  text: 'From your voice',
+                                  text: s.fromYourVoice,
                                   style: TextStyle(color: c.accent),
                                 ),
                                 TextSpan(
-                                  text: ' · edit if needed',
+                                  text: s.editIfNeeded,
                                   style: TextStyle(color: c.text3, fontWeight: FontWeight.w400),
                                 ),
                               ],
@@ -790,7 +789,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                           isDense: true,
                           border: InputBorder.none,
                           counterText: '',
-                          hintText: 'Reply in English…',
+                          hintText: s.replyPlaceholder,
                           hintStyle: T.body.copyWith(color: c.text3),
                           contentPadding: const EdgeInsets.symmetric(vertical: 9),
                         ),
@@ -803,7 +802,7 @@ class _ComposerState extends ConsumerState<_Composer> {
               if (hasText)
                 Semantics(
                   button: true,
-                  label: 'Send',
+                  label: s.send,
                   child: GestureDetector(
                     onTap: widget.canSend ? widget.onSend : null,
                     child: AnimatedOpacity(
@@ -825,7 +824,7 @@ class _ComposerState extends ConsumerState<_Composer> {
               else
                 Semantics(
                   button: true,
-                  label: 'Record a voice reply',
+                  label: s.recordVoice,
                   child: GestureDetector(
                     onTap: widget.enabled ? _start : null,
                     child: Container(
@@ -882,12 +881,3 @@ class _Waveform extends StatelessWidget {
     );
   }
 }
-
-String voiceFailureMessage(VoiceFailure f) => switch (f) {
-  VoiceFailure.permission =>
-    'Chatty needs the microphone and speech recognition. Turn them on in iOS Settings → Chatty.',
-  VoiceFailure.noSpeech => 'I didn’t catch that. Try again a little closer to the mic.',
-  VoiceFailure.busy => 'The microphone didn’t start. Tap the mic to try again.',
-  VoiceFailure.network => 'Speech recognition is unavailable right now. Check your connection or type instead.',
-  VoiceFailure.unavailable => 'Speech recognition isn’t available on this device. You can type instead.',
-};

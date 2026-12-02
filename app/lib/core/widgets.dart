@@ -3,12 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 
+import 'l10n.dart';
 import 'models.dart';
 import 'theme.dart';
 
 /// Primary CTA with the brand gradient and glow.
 class GradientButton extends StatelessWidget {
-  const GradientButton({super.key, required this.label, this.onPressed, this.loading = false, this.icon, this.height = 56});
+  const GradientButton({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.loading = false,
+    this.icon,
+    this.height = 56,
+  });
 
   final String label;
   final VoidCallback? onPressed;
@@ -48,8 +56,12 @@ class GradientButton extends StatelessWidget {
                     children: [
                       if (icon != null) ...[Icon(icon, color: Colors.white, size: 19), const SizedBox(width: 8)],
                       Flexible(
-                        child: Text(label,
-                            style: T.headline.copyWith(color: Colors.white), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          label,
+                          style: T.headline.copyWith(color: Colors.white),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   ),
@@ -116,17 +128,27 @@ class Pill extends StatelessWidget {
                 border: Border.all(color: border),
                 gradient: progress == null
                     ? null
-                    : LinearGradient(colors: [c.accentTint, c.accentTint, c.surface, c.surface], stops: [0, progress!, progress!, 1]),
+                    : LinearGradient(
+                        colors: [c.accentTint, c.accentTint, c.surface, c.surface],
+                        stops: [0, progress!, progress!, 1],
+                      ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon != null) ...[Icon(icon, size: 15, color: iconColor), const SizedBox(width: 6)],
-                  Text(label,
-                      style: T.subhead.copyWith(
-                          color: fg, fontWeight: tone == PillTone.neutral ? FontWeight.w500 : FontWeight.w600)),
+                  Text(
+                    label,
+                    style: T.subhead.copyWith(
+                      color: fg,
+                      fontWeight: tone == PillTone.neutral ? FontWeight.w500 : FontWeight.w600,
+                    ),
+                  ),
                   if (trailing != null)
-                    Text(' · $trailing', style: T.subhead.copyWith(color: c.text2, fontWeight: FontWeight.w500)),
+                    Text(
+                      ' · $trailing',
+                      style: T.subhead.copyWith(color: c.text2, fontWeight: FontWeight.w500),
+                    ),
                 ],
               ),
             ),
@@ -192,7 +214,10 @@ class _ChattyAvatarState extends State<ChattyAvatar> with TickerProviderStateMix
                 ),
               ),
               Container(
-                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: c.accentLine, width: 2)),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.accentLine, width: 2),
+                ),
               ),
               child!,
             ],
@@ -244,27 +269,32 @@ class DiffText extends StatelessWidget {
       final s = segments[i];
       if (s.text.isEmpty) continue;
       if (spans.isNotEmpty) spans.add(const TextSpan(text: ' '));
-      spans.add(TextSpan(
-        text: s.text,
-        style: switch (s.type) {
-          SegmentType.equal => null,
-          SegmentType.del => TextStyle(
+      spans.add(
+        TextSpan(
+          text: s.text,
+          style: switch (s.type) {
+            SegmentType.equal => null,
+            SegmentType.del => TextStyle(
               color: c.del,
               backgroundColor: c.delBg,
               decoration: TextDecoration.lineThrough,
               decorationColor: c.del,
               decorationThickness: 1.5,
             ),
-          SegmentType.ins => TextStyle(color: c.ins, backgroundColor: c.insBg, fontWeight: FontWeight.w600),
-        },
-        semanticsLabel: switch (s.type) {
-          SegmentType.del => 'removed ${s.text}',
-          SegmentType.ins => 'added ${s.text}',
-          _ => null,
-        },
-      ));
+            SegmentType.ins => TextStyle(color: c.ins, backgroundColor: c.insBg, fontWeight: FontWeight.w600),
+          },
+          semanticsLabel: switch (s.type) {
+            SegmentType.del => 'removed ${s.text}',
+            SegmentType.ins => 'added ${s.text}',
+            _ => null,
+          },
+        ),
+      );
     }
-    return Text.rich(TextSpan(children: spans), style: style.copyWith(color: c.text, height: 27 / 17));
+    return Text.rich(
+      TextSpan(children: spans),
+      style: style.copyWith(color: c.text, height: 27 / 17),
+    );
   }
 }
 
@@ -282,8 +312,10 @@ class SectionLabel extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(text.toUpperCase(),
-                style: T.footnote.copyWith(color: context.c.text3, fontWeight: FontWeight.w600, letterSpacing: 0.2)),
+            child: Text(
+              text.toUpperCase(),
+              style: T.footnote.copyWith(color: context.c.text3, fontWeight: FontWeight.w600, letterSpacing: 0.2),
+            ),
           ),
           ?trailing,
         ],
@@ -321,7 +353,11 @@ class SheetFrame extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 6),
-          Container(width: 36, height: 5, decoration: BoxDecoration(color: c.fill2, borderRadius: BorderRadius.circular(3))),
+          Container(
+            width: 36,
+            height: 5,
+            decoration: BoxDecoration(color: c.fill2, borderRadius: BorderRadius.circular(3)),
+          ),
           SizedBox(
             height: 50,
             width: double.infinity,
@@ -339,7 +375,7 @@ class SheetFrame extends StatelessWidget {
                   right: 10,
                   child: Semantics(
                     button: true,
-                    label: 'Close',
+                    label: context.s.close,
                     child: GestureDetector(
                       onTap: () => Navigator.of(context).maybePop(),
                       child: Container(
@@ -368,10 +404,7 @@ class SheetFrame extends StatelessWidget {
             ),
           ),
           if (footer != null)
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 12 + MediaQuery.of(context).padding.bottom),
-              child: footer,
-            )
+            Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 12 + MediaQuery.of(context).padding.bottom), child: footer)
           else
             SizedBox(height: MediaQuery.of(context).padding.bottom),
         ],
@@ -401,21 +434,21 @@ class CardBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: padding,
-        decoration: BoxDecoration(
-          color: color ?? context.c.surface,
-          borderRadius: BorderRadius.circular(R.card),
-          boxShadow: context.c.e1,
-        ),
-        child: child,
-      );
+    width: double.infinity,
+    padding: padding,
+    decoration: BoxDecoration(
+      color: color ?? context.c.surface,
+      borderRadius: BorderRadius.circular(R.card),
+      boxShadow: context.c.e1,
+    ),
+    child: child,
+  );
 }
 
 /// Full-screen error with the sad sticker.
 class ErrorView extends StatelessWidget {
-  const ErrorView({super.key, required this.message, required this.onRetry, this.title = 'Can’t reach Chatty'});
-  final String title;
+  const ErrorView({super.key, required this.message, required this.onRetry, this.title});
+  final String? title;
   final String message;
   final VoidCallback onRetry;
 
@@ -430,11 +463,18 @@ class ErrorView extends StatelessWidget {
           children: [
             const Sticker('sad', size: 150, semanticLabel: 'Chatty looks sad'),
             const SizedBox(height: 12),
-            Text(title, style: T.title2, textAlign: TextAlign.center),
+            Text(title ?? context.s.cantReachChatty, style: T.title2, textAlign: TextAlign.center),
             const SizedBox(height: 8),
-            Text(message, style: T.subhead.copyWith(color: c.text2), textAlign: TextAlign.center),
+            Text(
+              message,
+              style: T.subhead.copyWith(color: c.text2),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 24),
-            SizedBox(width: 200, child: GradientButton(label: 'Try again', onPressed: onRetry, height: 50)),
+            SizedBox(
+              width: 200,
+              child: GradientButton(label: context.s.tryAgain, onPressed: onRetry, height: 50),
+            ),
           ],
         ),
       ),
@@ -446,12 +486,14 @@ void showToast(BuildContext context, String message) {
   final c = context.c;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(message, style: T.subhead.copyWith(color: c.isDark ? c.bg : Colors.white)),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: c.isDark ? c.text : const Color(0xFF2A292F),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      duration: const Duration(seconds: 3),
-    ));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message, style: T.subhead.copyWith(color: c.isDark ? c.bg : Colors.white)),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: c.isDark ? c.text : const Color(0xFF2A292F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        duration: const Duration(seconds: 3),
+      ),
+    );
 }

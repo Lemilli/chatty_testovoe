@@ -7,8 +7,12 @@ List<String> _strings(Object? v) => v is List ? v.map((e) => '$e').toList() : co
 enum Level {
   beginner('beginner', 'Beginner', 'A1–A2', '“I like coffee. I work in an office. I want to travel.”'),
   intermediate('intermediate', 'Intermediate', 'B1', '“Last summer I went to Turkey and the food was really good.”'),
-  upperIntermediate('upper_intermediate', 'Upper-intermediate', 'B2',
-      '“I’ve been meaning to travel more, but work keeps getting in the way.”'),
+  upperIntermediate(
+    'upper_intermediate',
+    'Upper-intermediate',
+    'B2',
+    '“I’ve been meaning to travel more, but work keeps getting in the way.”',
+  ),
   advanced('advanced', 'Advanced', 'C1+', '“Honestly, I’d rather wander around a city than rush between landmarks.”');
 
   const Level(this.id, this.title, this.cefr, this.sample);
@@ -26,7 +30,8 @@ enum SpeechRate {
   final String id, title;
   final double iosRate;
 
-  static SpeechRate fromId(String? id) => SpeechRate.values.firstWhere((r) => r.id == id, orElse: () => SpeechRate.normal);
+  static SpeechRate fromId(String? id) =>
+      SpeechRate.values.firstWhere((r) => r.id == id, orElse: () => SpeechRate.normal);
 }
 
 class UserSettings {
@@ -34,10 +39,8 @@ class UserSettings {
   final bool autoplay;
   final SpeechRate speechRate;
 
-  factory UserSettings.fromJson(Map<String, dynamic>? j) => UserSettings(
-        autoplay: j?['autoplay'] == true,
-        speechRate: SpeechRate.fromId(j?['speech_rate'] as String?),
-      );
+  factory UserSettings.fromJson(Map<String, dynamic>? j) =>
+      UserSettings(autoplay: j?['autoplay'] == true, speechRate: SpeechRate.fromId(j?['speech_rate'] as String?));
   Map<String, dynamic> toJson() => {'autoplay': autoplay, 'speech_rate': speechRate.id};
   UserSettings copyWith({bool? autoplay, SpeechRate? speechRate}) =>
       UserSettings(autoplay: autoplay ?? this.autoplay, speechRate: speechRate ?? this.speechRate);
@@ -59,29 +62,34 @@ class User {
   final UserSettings settings;
 
   factory User.fromJson(Map<String, dynamic> j) => User(
-        name: (j['name'] as String?) ?? '',
-        nativeLanguage: (j['native_language'] as String?) ?? 'ru',
-        level: Level.fromId(j['level'] as String?),
-        interests: _strings(j['interests']),
-        settings: UserSettings.fromJson(j['settings'] as Map<String, dynamic>?),
-      );
+    name: (j['name'] as String?) ?? '',
+    nativeLanguage: (j['native_language'] as String?) ?? 'ru',
+    level: Level.fromId(j['level'] as String?),
+    interests: _strings(j['interests']),
+    settings: UserSettings.fromJson(j['settings'] as Map<String, dynamic>?),
+  );
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'native_language': nativeLanguage,
-        'level': level.id,
-        'interests': interests,
-        'settings': settings.toJson(),
-      };
+    'name': name,
+    'native_language': nativeLanguage,
+    'level': level.id,
+    'interests': interests,
+    'settings': settings.toJson(),
+  };
 
-  User copyWith({String? name, String? nativeLanguage, Level? level, List<String>? interests, UserSettings? settings}) =>
-      User(
-        name: name ?? this.name,
-        nativeLanguage: nativeLanguage ?? this.nativeLanguage,
-        level: level ?? this.level,
-        interests: interests ?? this.interests,
-        settings: settings ?? this.settings,
-      );
+  User copyWith({
+    String? name,
+    String? nativeLanguage,
+    Level? level,
+    List<String>? interests,
+    UserSettings? settings,
+  }) => User(
+    name: name ?? this.name,
+    nativeLanguage: nativeLanguage ?? this.nativeLanguage,
+    level: level ?? this.level,
+    interests: interests ?? this.interests,
+    settings: settings ?? this.settings,
+  );
 }
 
 class Stats {
@@ -90,11 +98,11 @@ class Stats {
   final double? accuracy;
 
   factory Stats.fromJson(Map<String, dynamic> j) => Stats(
-        streakDays: (j['streak_days'] as num?)?.toInt() ?? 0,
-        wordsToday: (j['words_today'] as num?)?.toInt() ?? 0,
-        accuracy: (j['accuracy'] as num?)?.toDouble(),
-        messagesTotal: (j['messages_total'] as num?)?.toInt() ?? 0,
-      );
+    streakDays: (j['streak_days'] as num?)?.toInt() ?? 0,
+    wordsToday: (j['words_today'] as num?)?.toInt() ?? 0,
+    accuracy: (j['accuracy'] as num?)?.toDouble(),
+    messagesTotal: (j['messages_total'] as num?)?.toInt() ?? 0,
+  );
 }
 
 class Conversation {
@@ -115,14 +123,14 @@ class Conversation {
   final DateTime updatedAt;
 
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
-        id: '${j['id']}',
-        topicId: j['topic_id'] as String?,
-        title: (j['title'] as String?) ?? 'Free talk',
-        subtitle: (j['subtitle'] as String?) ?? '',
-        lastMessagePreview: (j['last_message_preview'] as String?) ?? '',
-        messageCount: (j['message_count'] as num?)?.toInt() ?? 0,
-        updatedAt: _date(j['updated_at'] ?? j['created_at']),
-      );
+    id: '${j['id']}',
+    topicId: j['topic_id'] as String?,
+    title: (j['title'] as String?) ?? 'Free talk',
+    subtitle: (j['subtitle'] as String?) ?? '',
+    lastMessagePreview: (j['last_message_preview'] as String?) ?? '',
+    messageCount: (j['message_count'] as num?)?.toInt() ?? 0,
+    updatedAt: _date(j['updated_at'] ?? j['created_at']),
+  );
 }
 
 enum SegmentType { equal, del, ins }
@@ -132,10 +140,11 @@ class Segment {
   final SegmentType type;
   final String text;
 
-  factory Segment.fromJson(Map<String, dynamic> j) => Segment(
-        switch (j['type']) { 'del' => SegmentType.del, 'ins' => SegmentType.ins, _ => SegmentType.equal },
-        (j['text'] as String?) ?? '',
-      );
+  factory Segment.fromJson(Map<String, dynamic> j) => Segment(switch (j['type']) {
+    'del' => SegmentType.del,
+    'ins' => SegmentType.ins,
+    _ => SegmentType.equal,
+  }, (j['text'] as String?) ?? '');
 }
 
 class Edit {
@@ -143,11 +152,11 @@ class Edit {
   final String from, to, category, rule;
 
   factory Edit.fromJson(Map<String, dynamic> j) => Edit(
-        from: (j['from'] as String?) ?? '',
-        to: (j['to'] as String?) ?? '',
-        category: (j['category'] as String?) ?? '',
-        rule: (j['rule'] as String?) ?? '',
-      );
+    from: (j['from'] as String?) ?? '',
+    to: (j['to'] as String?) ?? '',
+    category: (j['category'] as String?) ?? '',
+    rule: (j['rule'] as String?) ?? '',
+  );
 }
 
 enum CorrectionType { none, fixed, translated }
@@ -162,15 +171,15 @@ class Correction {
   bool get isPerfect => type == CorrectionType.none;
 
   factory Correction.fromJson(Map<String, dynamic> j) => Correction(
-        type: switch (j['type']) {
-          'fixed' => CorrectionType.fixed,
-          'translated' => CorrectionType.translated,
-          _ => CorrectionType.none,
-        },
-        correctedText: (j['corrected_text'] as String?) ?? '',
-        segments: ((j['segments'] as List?) ?? const []).map((e) => Segment.fromJson(e as Map<String, dynamic>)).toList(),
-        edits: ((j['edits'] as List?) ?? const []).map((e) => Edit.fromJson(e as Map<String, dynamic>)).toList(),
-      );
+    type: switch (j['type']) {
+      'fixed' => CorrectionType.fixed,
+      'translated' => CorrectionType.translated,
+      _ => CorrectionType.none,
+    },
+    correctedText: (j['corrected_text'] as String?) ?? '',
+    segments: ((j['segments'] as List?) ?? const []).map((e) => Segment.fromJson(e as Map<String, dynamic>)).toList(),
+    edits: ((j['edits'] as List?) ?? const []).map((e) => Edit.fromJson(e as Map<String, dynamic>)).toList(),
+  );
 }
 
 class Hint {
@@ -179,11 +188,11 @@ class Hint {
   final List<String> ideas, phrases;
 
   factory Hint.fromJson(Map<String, dynamic> j) => Hint(
-        question: (j['question'] as String?) ?? '',
-        ideas: _strings(j['ideas']),
-        phrases: _strings(j['phrases']),
-        example: (j['example'] as String?) ?? '',
-      );
+    question: (j['question'] as String?) ?? '',
+    ideas: _strings(j['ideas']),
+    phrases: _strings(j['phrases']),
+    example: (j['example'] as String?) ?? '',
+  );
 }
 
 enum MessageRole { user, tutor }
@@ -221,41 +230,41 @@ class Message {
   bool get isVoice => input == 'voice';
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
-        id: '${j['id']}',
-        role: j['role'] == 'user' ? MessageRole.user : MessageRole.tutor,
-        text: (j['text'] as String?) ?? '',
-        createdAt: _date(j['created_at']),
-        input: (j['input'] as String?) ?? 'text',
-        clientId: j['client_id'] as String?,
-        correction: j['correction'] is Map<String, dynamic> ? Correction.fromJson(j['correction']) : null,
-        translation: (j['translation'] as String?)?.trim().isEmpty ?? true ? null : j['translation'] as String,
-        hint: j['hint'] is Map<String, dynamic> ? Hint.fromJson(j['hint']) : null,
-        quickReplies: _strings(j['quick_replies']),
-      );
+    id: '${j['id']}',
+    role: j['role'] == 'user' ? MessageRole.user : MessageRole.tutor,
+    text: (j['text'] as String?) ?? '',
+    createdAt: _date(j['created_at']),
+    input: (j['input'] as String?) ?? 'text',
+    clientId: j['client_id'] as String?,
+    correction: j['correction'] is Map<String, dynamic> ? Correction.fromJson(j['correction']) : null,
+    translation: (j['translation'] as String?)?.trim().isEmpty ?? true ? null : j['translation'] as String,
+    hint: j['hint'] is Map<String, dynamic> ? Hint.fromJson(j['hint']) : null,
+    quickReplies: _strings(j['quick_replies']),
+  );
 
   factory Message.pending({required String clientId, required String text, required String input}) => Message(
-        id: 'local-$clientId',
-        role: MessageRole.user,
-        text: text,
-        createdAt: DateTime.now(),
-        input: input,
-        clientId: clientId,
-        status: SendStatus.sending,
-      );
+    id: 'local-$clientId',
+    role: MessageRole.user,
+    text: text,
+    createdAt: DateTime.now(),
+    input: input,
+    clientId: clientId,
+    status: SendStatus.sending,
+  );
 
   Message withStatus(SendStatus s) => Message(
-        id: id,
-        role: role,
-        text: text,
-        createdAt: createdAt,
-        input: input,
-        clientId: clientId,
-        correction: correction,
-        translation: translation,
-        hint: hint,
-        quickReplies: quickReplies,
-        status: s,
-      );
+    id: id,
+    role: role,
+    text: text,
+    createdAt: createdAt,
+    input: input,
+    clientId: clientId,
+    correction: correction,
+    translation: translation,
+    hint: hint,
+    quickReplies: quickReplies,
+    status: s,
+  );
 }
 
 class WordCard {
@@ -273,24 +282,24 @@ class WordCard {
   final String? note;
 
   factory WordCard.fromJson(Map<String, dynamic> j) => WordCard(
-        word: (j['word'] as String?) ?? '',
-        ipa: (j['ipa'] as String?) ?? '',
-        partOfSpeech: (j['part_of_speech'] as String?) ?? '',
-        translation: (j['translation'] as String?) ?? '',
-        definition: (j['definition'] as String?) ?? '',
-        example: (j['example'] as String?) ?? '',
-        note: (j['note'] as String?)?.trim().isEmpty ?? true ? null : j['note'] as String,
-      );
+    word: (j['word'] as String?) ?? '',
+    ipa: (j['ipa'] as String?) ?? '',
+    partOfSpeech: (j['part_of_speech'] as String?) ?? '',
+    translation: (j['translation'] as String?) ?? '',
+    definition: (j['definition'] as String?) ?? '',
+    example: (j['example'] as String?) ?? '',
+    note: (j['note'] as String?)?.trim().isEmpty ?? true ? null : j['note'] as String,
+  );
 
   Map<String, dynamic> toJson() => {
-        'word': word,
-        'ipa': ipa,
-        'part_of_speech': partOfSpeech,
-        'translation': translation,
-        'definition': definition,
-        'example': example,
-        'note': note,
-      };
+    'word': word,
+    'ipa': ipa,
+    'part_of_speech': partOfSpeech,
+    'translation': translation,
+    'definition': definition,
+    'example': example,
+    'note': note,
+  };
 }
 
 class SavedWord {
@@ -301,9 +310,9 @@ class SavedWord {
   final DateTime createdAt;
 
   factory SavedWord.fromJson(Map<String, dynamic> j) => SavedWord(
-        id: '${j['id']}',
-        card: WordCard.fromJson(j),
-        context: (j['context'] as String?) ?? '',
-        createdAt: _date(j['created_at']),
-      );
+    id: '${j['id']}',
+    card: WordCard.fromJson(j),
+    context: (j['context'] as String?) ?? '',
+    createdAt: _date(j['created_at']),
+  );
 }

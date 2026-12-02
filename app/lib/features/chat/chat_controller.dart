@@ -7,7 +7,8 @@ import '../../core/models.dart';
 /// State of one conversation: loading/creating it, sending messages with optimistic
 /// "sending" bubbles, retrying failed sends (same client_id → idempotent on the server).
 class ChatController extends ChangeNotifier {
-  ChatController(this._api, {String? conversationId, this.topicId}) : _conversationId = conversationId; // ignore: prefer_initializing_formals
+  ChatController(this._api, {String? conversationId, this.topicId})
+    : _conversationId = conversationId; // ignore: prefer_initializing_formals
 
   final ChattyApi _api;
   final String? topicId;

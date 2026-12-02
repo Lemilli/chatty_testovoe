@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -15,9 +16,11 @@ import 'home_screen.dart';
 
 /// Opens a chat and refreshes the lists that depend on it when the user comes back.
 Future<void> openChat(BuildContext context, WidgetRef ref, {String? conversationId, String? topicId}) async {
-  await Navigator.of(context).push(CupertinoPageRoute(
-    builder: (_) => ChatScreen(conversationId: conversationId, topicId: topicId),
-  ));
+  await Navigator.of(context).push(
+    CupertinoPageRoute(
+      builder: (_) => ChatScreen(conversationId: conversationId, topicId: topicId),
+    ),
+  );
   ref.invalidate(conversationsProvider);
   ref.invalidate(statsProvider);
 }
@@ -73,9 +76,30 @@ class _MainShellState extends ConsumerState<MainShell> {
                 height: 54,
                 child: Row(
                   children: [
-                    _TabItem(label: 'Home', icon: CupertinoIcons.house, activeIcon: CupertinoIcons.house_fill, index: 0, current: _tab, onTap: _select),
-                    _TabItem(label: 'Words', icon: CupertinoIcons.bookmark, activeIcon: CupertinoIcons.bookmark_fill, index: 1, current: _tab, onTap: _select),
-                    _TabItem(label: 'Settings', icon: CupertinoIcons.gear, activeIcon: CupertinoIcons.gear_solid, index: 2, current: _tab, onTap: _select),
+                    _TabItem(
+                      label: context.s.tabHome,
+                      icon: CupertinoIcons.house,
+                      activeIcon: CupertinoIcons.house_fill,
+                      index: 0,
+                      current: _tab,
+                      onTap: _select,
+                    ),
+                    _TabItem(
+                      label: context.s.tabWords,
+                      icon: CupertinoIcons.bookmark,
+                      activeIcon: CupertinoIcons.bookmark_fill,
+                      index: 1,
+                      current: _tab,
+                      onTap: _select,
+                    ),
+                    _TabItem(
+                      label: context.s.tabSettings,
+                      icon: CupertinoIcons.gear,
+                      activeIcon: CupertinoIcons.gear_solid,
+                      index: 2,
+                      current: _tab,
+                      onTap: _select,
+                    ),
                   ],
                 ),
               ),
@@ -130,8 +154,14 @@ class _TabItem extends StatelessWidget {
             children: [
               Icon(active ? activeIcon : icon, size: 24, color: active ? c.accent : c.text3),
               const SizedBox(height: 2),
-              Text(label,
-                  style: T.caption.copyWith(fontSize: 10, fontWeight: FontWeight.w600, color: active ? c.accent : c.text3)),
+              Text(
+                label,
+                style: T.caption.copyWith(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: active ? c.accent : c.text3,
+                ),
+              ),
             ],
           ),
         ),

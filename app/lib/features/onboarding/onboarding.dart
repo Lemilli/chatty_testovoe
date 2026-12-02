@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/catalog.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -12,8 +13,9 @@ import '../shared/pickers.dart';
 
 /// Answers collected across the onboarding steps.
 class OnboardingDraft extends ChangeNotifier {
+  OnboardingDraft(this.nativeLanguage);
   String name = '';
-  String nativeLanguage = 'ru';
+  String nativeLanguage;
   Level? level;
   final List<String> interests = [];
 
@@ -24,15 +26,16 @@ class OnboardingDraft extends ChangeNotifier {
 }
 
 /// Welcome → About you → Level → Interests, in a nested navigator (iOS swipe-back works between steps).
-class OnboardingFlow extends StatefulWidget {
+class OnboardingFlow extends ConsumerStatefulWidget {
   const OnboardingFlow({super.key});
 
   @override
-  State<OnboardingFlow> createState() => _OnboardingFlowState();
+  ConsumerState<OnboardingFlow> createState() => _OnboardingFlowState();
 }
 
-class _OnboardingFlowState extends State<OnboardingFlow> {
-  final _draft = OnboardingDraft();
+class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
+  // Explanations default to the interface language; the About step lets the learner change it.
+  late final _draft = OnboardingDraft(ref.read(appLangProvider).code);
   final _nav = GlobalKey<NavigatorState>();
 
   void _push(Widget page) => _nav.currentState!.push(CupertinoPageRoute(builder: (_) => page));
@@ -45,13 +48,17 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         key: _nav,
         onGenerateRoute: (_) => CupertinoPageRoute(
           builder: (_) => WelcomeScreen(
-            onStart: () => _push(AboutStep(
-              draft: _draft,
-              onNext: () => _push(LevelStep(
+            onStart: () => _push(
+              AboutStep(
                 draft: _draft,
-                onNext: () => _push(InterestsStep(draft: _draft)),
-              )),
-            )),
+                onNext: () => _push(
+                  LevelStep(
+                    draft: _draft,
+                    onNext: () => _push(InterestsStep(draft: _draft)),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -59,110 +66,166 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 }
 
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key, required this.onStart});
   final VoidCallback onStart;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
+    final s = context.s;
+    final lang = ref.watch(appLangProvider);
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const ChattyAvatar(size: 28),
-                const SizedBox(width: 8),
-                Text('Chatty', style: T.headline.copyWith(fontWeight: FontWeight.w700)),
-              ],
+            SizedBox(
+              height: 34,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const ChattyAvatar(size: 28),
+                      const SizedBox(width: 8),
+                      Text('Chatty', style: T.headline.copyWith(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                  // Beginners may not read English yet: let them switch the interface right away.
+                  Positioned(
+                    right: 16,
+                    child: CupertinoSlidingSegmentedControl<AppLang>(
+                      groupValue: lang,
+                      backgroundColor: c.fill,
+                      thumbColor: c.surface,
+                      padding: const EdgeInsets.all(2),
+                      children: {
+                        for (final l in AppLang.values)
+                          l: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              l.code.toUpperCase(),
+                              style: T.footnote.copyWith(
+                                color: c.text,
+                                fontWeight: l == lang ? FontWeight.w700 : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                      },
+                      onValueChanged: (l) {
+                        if (l != null) ref.read(appLangProvider.notifier).set(l);
+                      },
+                    ),
+                  ),
+                ],
+              ),
             ),
             Expanded(
-              child: LayoutBuilder(builder: (context, box) {
-                final d = (box.maxHeight - 20).clamp(200.0, 344.0);
-                return Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    Positioned(
-                      top: 14,
-                      child: Container(
-                        width: d,
-                        height: d,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: c.accentLine.withValues(alpha: 0.7)),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final d = (box.maxHeight - 20).clamp(200.0, 344.0);
+                  return Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      Positioned(
+                        top: 14,
+                        child: Container(
+                          width: d,
+                          height: d,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.accentLine.withValues(alpha: 0.7)),
+                          ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      top: 14 + d * 0.064,
-                      child: Container(
-                        width: d * 0.872,
-                        height: d * 0.872,
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: c.pink),
+                      Positioned(
+                        top: 14 + d * 0.064,
+                        child: Container(
+                          width: d * 0.872,
+                          height: d * 0.872,
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: c.pink),
+                        ),
                       ),
-                    ),
-                    Positioned(top: 6, child: Sticker('hi', size: d * 0.98, repeat: true, semanticLabel: 'Chatty waving hello')),
-                    Positioned(
-                      right: 20,
-                      bottom: 6,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Container(
-                            constraints: const BoxConstraints(maxWidth: 300),
-                            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-                            decoration: BoxDecoration(
-                              color: c.accentTint,
-                              borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(R.bubble),
-                                topRight: Radius.circular(R.bubble),
-                                bottomLeft: Radius.circular(R.bubble),
-                                bottomRight: Radius.circular(R.tail),
+                      Positioned(
+                        top: 6,
+                        child: Sticker('hi', size: d * 0.98, repeat: true, semanticLabel: 'Chatty waving hello'),
+                      ),
+                      Positioned(
+                        right: 20,
+                        bottom: 6,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Container(
+                              constraints: const BoxConstraints(maxWidth: 300),
+                              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+                              decoration: BoxDecoration(
+                                color: c.accentTint,
+                                borderRadius: const BorderRadius.only(
+                                  topLeft: Radius.circular(R.bubble),
+                                  topRight: Radius.circular(R.bubble),
+                                  bottomLeft: Radius.circular(R.bubble),
+                                  bottomRight: Radius.circular(R.tail),
+                                ),
+                                boxShadow: c.e2,
                               ),
-                              boxShadow: c.e2,
+                              child: const DiffText([
+                                Segment(SegmentType.equal, 'I'),
+                                Segment(SegmentType.del, 'visit'),
+                                Segment(SegmentType.ins, 'visited'),
+                                Segment(SegmentType.equal, 'Turkey last summer.'),
+                              ]),
                             ),
-                            child: const DiffText([
-                              Segment(SegmentType.equal, 'I'),
-                              Segment(SegmentType.del, 'visit'),
-                              Segment(SegmentType.ins, 'visited'),
-                              Segment(SegmentType.equal, 'Turkey last summer.'),
-                            ]),
-                          ),
-                          const SizedBox(height: 8),
-                          Container(
-                            height: 30,
-                            padding: const EdgeInsets.only(left: 10, right: 12),
-                            decoration: BoxDecoration(
-                                color: c.surface, borderRadius: BorderRadius.circular(15), boxShadow: c.e2),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(CupertinoIcons.book, size: 15, color: c.accent),
-                                const SizedBox(width: 6),
-                                Text('Past Simple — the trip is over',
-                                    style: T.subhead.copyWith(fontSize: 14, fontWeight: FontWeight.w600, color: c.accent)),
-                              ],
+                            const SizedBox(height: 8),
+                            Container(
+                              height: 30,
+                              padding: const EdgeInsets.only(left: 10, right: 12),
+                              decoration: BoxDecoration(
+                                color: c.surface,
+                                borderRadius: BorderRadius.circular(15),
+                                boxShadow: c.e2,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(CupertinoIcons.book, size: 15, color: c.accent),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    s.welcomeRule,
+                                    style: T.subhead.copyWith(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.accent,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                );
-              }),
+                    ],
+                  );
+                },
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
               child: Column(
                 children: [
-                  Text('Speak English with an AI tutor that corrects you gently',
-                      textAlign: TextAlign.center, style: T.title1.copyWith(fontSize: 30, height: 36 / 30, letterSpacing: -0.6)),
+                  Text(
+                    s.welcomeTitle,
+                    textAlign: TextAlign.center,
+                    style: T.title1.copyWith(fontSize: 30, height: 36 / 30, letterSpacing: -0.6),
+                  ),
                   const SizedBox(height: 12),
-                  Text('Low-pressure practice, 5–10 minutes a day. Every mistake becomes a one-tap lesson.',
-                      textAlign: TextAlign.center, style: T.body.copyWith(color: c.text2, height: 24 / 17)),
+                  Text(
+                    s.welcomeSubtitle,
+                    textAlign: TextAlign.center,
+                    style: T.body.copyWith(color: c.text2, height: 24 / 17),
+                  ),
                 ],
               ),
             ),
@@ -170,9 +233,9 @@ class WelcomeScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 26, 16, 8),
               child: Column(
                 children: [
-                  GradientButton(label: 'Get started', onPressed: onStart),
+                  GradientButton(label: s.getStarted, onPressed: onStart),
                   const SizedBox(height: 10),
-                  Text('Takes about a minute to set up', style: T.footnote.copyWith(color: c.text3)),
+                  Text(s.setupTime, style: T.footnote.copyWith(color: c.text3)),
                 ],
               ),
             ),
@@ -197,7 +260,7 @@ class _StepHeader extends StatelessWidget {
         children: [
           Semantics(
             button: true,
-            label: 'Back',
+            label: context.s.back,
             child: GestureDetector(
               onTap: () => Navigator.of(context).maybePop(),
               child: SizedBox(width: 44, height: 44, child: Icon(CupertinoIcons.chevron_back, color: c.accent)),
@@ -218,7 +281,10 @@ class _StepHeader extends StatelessWidget {
             if (i < 3) const SizedBox(width: 6),
           ],
           const SizedBox(width: 14),
-          Text('$step of 3', style: T.footnote.copyWith(color: c.text3, fontWeight: FontWeight.w600)),
+          Text(
+            context.s.stepOf(step, 3),
+            style: T.footnote.copyWith(color: c.text3, fontWeight: FontWeight.w600),
+          ),
           const SizedBox(width: 16),
         ],
       ),
@@ -286,23 +352,17 @@ class _AboutStepState extends State<AboutStep> {
     widget.onNext();
   }
 
-  Future<void> _pickMore() async {
-    final code = await pickLanguage(context, selected: widget.draft.nativeLanguage);
-    if (code != null) widget.draft.update(() => widget.draft.nativeLanguage = code);
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final s = context.s;
     final d = widget.draft;
     return ListenableBuilder(
       listenable: Listenable.merge([d, _name]),
       builder: (context, _) {
-        final selectedExtra = featuredLanguages.every((l) => l.code != d.nativeLanguage);
-        final langs = [...featuredLanguages, if (selectedExtra) languageByCode(d.nativeLanguage)];
         return _StepScaffold(
           step: 1,
-          footer: GradientButton(label: 'Continue', onPressed: _name.text.trim().isEmpty ? null : _next),
+          footer: GradientButton(label: s.continueLabel, onPressed: _name.text.trim().isEmpty ? null : _next),
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,14 +381,16 @@ class _AboutStepState extends State<AboutStep> {
                         bottomRight: Radius.circular(18),
                       ),
                     ),
-                    child: Text('Nice to meet you! A few quick questions so I can tailor our chats.',
-                        style: T.subhead.copyWith(height: 21 / 15)),
+                    child: Text(s.aboutBubble, style: T.subhead.copyWith(height: 21 / 15)),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 24),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: Text('What should I call you?', style: _h1)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(s.whatsYourName, style: _h1),
+            ),
             const SizedBox(height: 16),
             AnimatedContainer(
               duration: const Duration(milliseconds: 150),
@@ -341,7 +403,7 @@ class _AboutStepState extends State<AboutStep> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Your name', style: T.footnote.copyWith(color: c.text3, fontSize: 12)),
+                  Text(s.yourName, style: T.footnote.copyWith(color: c.text3, fontSize: 12)),
                   TextField(
                     controller: _name,
                     focusNode: _focus,
@@ -351,12 +413,12 @@ class _AboutStepState extends State<AboutStep> {
                     maxLength: 40,
                     inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\t]'))],
                     style: T.body.copyWith(height: 1.3),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       isDense: true,
                       border: InputBorder.none,
                       counterText: '',
-                      contentPadding: EdgeInsets.only(top: 2, bottom: 6),
-                      hintText: 'e.g. Alibek',
+                      contentPadding: const EdgeInsets.only(top: 2, bottom: 6),
+                      hintText: s.namePlaceholder,
                     ),
                     onSubmitted: (_) => _name.text.trim().isEmpty ? null : _next(),
                   ),
@@ -366,28 +428,25 @@ class _AboutStepState extends State<AboutStep> {
             const SizedBox(height: 28),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text('Your native language', style: T.title3.copyWith(letterSpacing: -0.3)),
+              child: Text(s.explanationsIn, style: T.title3.copyWith(letterSpacing: -0.3)),
             ),
             const SizedBox(height: 4),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text('Explanations and translations will be in this language.',
-                  style: T.subhead.copyWith(color: c.text2)),
+              child: Text(s.explanationsInHint, style: T.subhead.copyWith(color: c.text2)),
             ),
             const SizedBox(height: 12),
-            GroupedList(children: [
-              for (final l in langs)
-                ListRow(
-                  title: l.name,
-                  subtitle: l.nativeName,
-                  trailing: d.nativeLanguage == l.code ? Icon(CupertinoIcons.checkmark_alt, color: c.accent, size: 20) : null,
-                  onTap: () => d.update(() => d.nativeLanguage = l.code),
-                ),
-              ListRow(title: 'More languages', titleColor: c.accent, chevron: true, onTap: _pickMore),
-            ]),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Text('Pick it even if your phone is set to English.', style: T.footnote.copyWith(color: c.text3)),
+            GroupedList(
+              children: [
+                for (final l in explanationLanguages)
+                  ListRow(
+                    title: l.nativeName,
+                    trailing: d.nativeLanguage == l.code
+                        ? Icon(CupertinoIcons.checkmark_alt, color: c.accent, size: 20)
+                        : null,
+                    onTap: () => d.update(() => d.nativeLanguage = l.code),
+                  ),
+              ],
             ),
           ],
         );
@@ -410,13 +469,16 @@ class LevelStep extends StatelessWidget {
       listenable: draft,
       builder: (context, _) => _StepScaffold(
         step: 2,
-        footer: GradientButton(label: 'Continue', onPressed: draft.level == null ? null : onNext),
+        footer: GradientButton(label: context.s.continueLabel, onPressed: draft.level == null ? null : onNext),
         children: [
-          const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: Text('What’s your English level?', style: _h1)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(context.s.levelTitle, style: _h1),
+          ),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text('Pick the one that sounds most like you, ${draft.name}.', style: T.body.copyWith(color: c.text2)),
+            child: Text(context.s.levelSubtitle(draft.name), style: T.body.copyWith(color: c.text2)),
           ),
           const SizedBox(height: 20),
           LevelCards(selected: draft.level, onSelect: (l) => draft.update(() => draft.level = l)),
@@ -426,7 +488,7 @@ class LevelStep extends StatelessWidget {
             children: [
               Icon(CupertinoIcons.arrow_2_circlepath, size: 14, color: c.text3),
               const SizedBox(width: 6),
-              Text('You can change this anytime.', style: T.footnote.copyWith(color: c.text3)),
+              Text(context.s.changeAnytime, style: T.footnote.copyWith(color: c.text3)),
             ],
           ),
         ],
@@ -451,18 +513,22 @@ class _InterestsStepState extends ConsumerState<InterestsStep> {
     setState(() => _saving = true);
     try {
       ref.read(pendingChatProvider.notifier).set(d.interests.first);
-      await ref.read(profileProvider.notifier).create(User(
-            name: d.name,
-            nativeLanguage: d.nativeLanguage,
-            level: d.level ?? Level.intermediate,
-            interests: List.of(d.interests),
-            settings: const UserSettings(),
-          ));
+      await ref
+          .read(profileProvider.notifier)
+          .create(
+            User(
+              name: d.name,
+              nativeLanguage: d.nativeLanguage,
+              level: d.level ?? Level.intermediate,
+              interests: List.of(d.interests),
+              settings: const UserSettings(),
+            ),
+          );
     } catch (e) {
       ref.read(pendingChatProvider.notifier).set(null);
       if (mounted) {
         setState(() => _saving = false);
-        showToast(context, '$e');
+        showToast(context, context.s.error(e));
       }
     }
   }
@@ -470,6 +536,7 @@ class _InterestsStepState extends ConsumerState<InterestsStep> {
   @override
   Widget build(BuildContext context) {
     final c = context.c;
+    final s = context.s;
     final d = widget.draft;
     return ListenableBuilder(
       listenable: d,
@@ -489,10 +556,18 @@ class _InterestsStepState extends ConsumerState<InterestsStep> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text.rich(
-                          TextSpan(children: [
-                            TextSpan(text: 'First up: ${first.title}. ', style: const TextStyle(fontWeight: FontWeight.w600)),
-                            TextSpan(text: 'You can switch topics anytime from Home.', style: TextStyle(color: c.text2)),
-                          ]),
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: s.firstUp(s.topicTitle(first.id)),
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              TextSpan(
+                                text: s.switchTopicsLater,
+                                style: TextStyle(color: c.text2),
+                              ),
+                            ],
+                          ),
                           style: T.subhead,
                         ),
                       ),
@@ -502,23 +577,26 @@ class _InterestsStepState extends ConsumerState<InterestsStep> {
                 const SizedBox(height: 12),
               ],
               GradientButton(
-                label: 'Start my first conversation',
+                label: s.startFirstConversation,
                 loading: _saving,
                 onPressed: d.interests.isEmpty ? null : _finish,
               ),
               const SizedBox(height: 8),
-              Text(d.interests.isEmpty ? 'Pick at least one' : '${d.interests.length} selected',
-                  style: T.footnote.copyWith(color: c.text3)),
+              Text(
+                d.interests.isEmpty ? s.pickAtLeastOne : s.selectedCount(d.interests.length),
+                style: T.footnote.copyWith(color: c.text3),
+              ),
             ],
           ),
           children: [
-            const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4), child: Text('What do you like to talk about?', style: _h1)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(s.interestsTitle, style: _h1),
+            ),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text('Pick at least one. Chatty will bring these up in your conversations.',
-                  style: T.body.copyWith(color: c.text2)),
+              child: Text(s.interestsSubtitle, style: T.body.copyWith(color: c.text2)),
             ),
             const SizedBox(height: 20),
             InterestChips(

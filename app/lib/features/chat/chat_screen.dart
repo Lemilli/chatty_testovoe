@@ -1,0 +1,841 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/catalog.dart';
+import '../../core/models.dart';
+import '../../core/providers.dart';
+import '../../core/speech.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../shared/pickers.dart';
+import 'bubbles.dart';
+import 'chat_controller.dart';
+import 'sheets.dart';
+
+class ChatScreen extends ConsumerStatefulWidget {
+  const ChatScreen({super.key, this.conversationId, this.topicId});
+
+  /// Open an existing conversation…
+  final String? conversationId;
+
+  /// …or start a new one on this topic (null = free talk).
+  final String? topicId;
+
+  @override
+  ConsumerState<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends ConsumerState<ChatScreen> {
+  late final ChatController _chat =
+      ChatController(ref.read(apiProvider), conversationId: widget.conversationId, topicId: widget.topicId);
+  late final Tts _tts = ref.read(ttsProvider);
+  final _text = TextEditingController();
+  final _scroll = ScrollController();
+  final _translated = <String>{};
+  bool _fromVoice = false;
+  bool _showJump = false;
+  ({String messageId, String word})? _lookup;
+
+  User? get _user => ref.read(profileProvider).value;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      final show = _scroll.hasClients && _scroll.offset > 240;
+      if (show != _showJump) setState(() => _showJump = show);
+    });
+    _text.addListener(() {
+      if (_text.text.isEmpty && _fromVoice) setState(() => _fromVoice = false);
+    });
+    _load();
+  }
+
+  Future<void> _load() async {
+    final opening = await _chat.load();
+    if (opening != null) _autoplay(opening);
+  }
+
+  @override
+  void dispose() {
+    _tts.stop();
+    _chat.dispose();
+    _text.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _autoplay(Message m) {
+    final u = _user;
+    if (u != null && u.settings.autoplay) _tts.speak(m.id, m.text, u.settings.speechRate);
+  }
+
+  Future<void> _send(String raw, {String? input}) async {
+    final text = raw.trim();
+    if (text.isEmpty || !_chat.canSend) return;
+    HapticFeedback.lightImpact();
+    final mode = input ?? (_fromVoice ? 'voice' : 'text');
+    _text.clear();
+    setState(() => _fromVoice = false);
+    _jumpToBottom();
+    final r = await _chat.send(text, input: mode);
+    _handleResult(r);
+  }
+
+  void _handleResult(({Message? reply, Object? error}) r) {
+    if (r.reply != null) {
+      _autoplay(r.reply!);
+    } else if (r.error != null && !_chat.offline && mounted) {
+      showToast(context, '${r.error}');
+    }
+  }
+
+  void _jumpToBottom() {
+    if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
+  void _insert(String text, {bool replace = false}) {
+    final current = _text.text;
+    final next = replace || current.trim().isEmpty ? text : '${current.trimRight()} $text';
+    _text.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: next.length));
+  }
+
+  void _openExplain(Message m) {
+    showChattySheet(
+      context,
+      builder: (_) => ExplainSheet(
+        message: m,
+        nativeLanguage: _user?.nativeLanguage ?? 'ru',
+        onUse: (t) => _insert(t, replace: true),
+      ),
+    );
+  }
+
+  void _openHint(Hint hint) {
+    showChattySheet(context, maxHeightFactor: 0.75, builder: (_) => HintSheet(hint: hint, onInsert: _insert));
+  }
+
+  Future<void> _openWord(Message m, String word) async {
+    final sentences = m.text.split(RegExp(r'(?<=[.!?])\s+'));
+    final sentence = sentences.firstWhere(
+      (s) => RegExp('\\b${RegExp.escape(word)}\\b', caseSensitive: false).hasMatch(s),
+      orElse: () => m.text,
+    );
+    setState(() => _lookup = (messageId: m.id, word: word));
+    await showChattySheet(context, maxHeightFactor: 0.8, builder: (_) => WordSheet(word: word, context: sentence.trim()));
+    if (mounted) setState(() => _lookup = null);
+  }
+
+  Future<void> _menu() async {
+    final action = await showCupertinoModalPopup<String>(
+      context: context,
+      builder: (context) => CupertinoActionSheet(
+        actions: [
+          CupertinoActionSheetAction(onPressed: () => Navigator.pop(context, 'level'), child: const Text('Change level')),
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, 'delete'),
+            child: const Text('Delete conversation'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'level') {
+      final user = _user;
+      if (user == null) return;
+      final level = await pickLevel(context, selected: user.level);
+      if (level == null || level == user.level || !mounted) return;
+      try {
+        await ref.read(profileProvider.notifier).patch(user.copyWith(level: level), {'level': level.id});
+        if (mounted) showToast(context, 'Got it — Chatty will talk at ${level.title} level from the next reply.');
+      } catch (e) {
+        if (mounted) showToast(context, '$e');
+      }
+    } else if (action == 'delete') {
+      final ok = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (context) => CupertinoAlertDialog(
+          title: const Text('Delete this conversation?'),
+          content: const Text('The messages will be gone for good. Your streak and saved words stay.'),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      try {
+        await _chat.deleteConversation();
+        if (mounted) Navigator.of(context).pop();
+      } catch (e) {
+        if (mounted) showToast(context, '$e');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final tts = ref.watch(ttsProvider);
+    final rate = ref.watch(profileProvider).value?.settings.speechRate ?? SpeechRate.normal;
+
+    return ListenableBuilder(
+      listenable: _chat,
+      builder: (context, _) {
+        final speaking = tts.playingId != null && _chat.messages.any((m) => m.id == tts.playingId);
+        final avatarState = speaking
+            ? AvatarState.speaking
+            : (_chat.thinking || (_chat.loading && _chat.isNew))
+                ? AvatarState.thinking
+                : AvatarState.idle;
+        final lastTutor = _chat.lastTutor;
+        final canHint = !_chat.loading &&
+            !_chat.thinking &&
+            lastTutor?.hint != null &&
+            _chat.messages.isNotEmpty &&
+            !_chat.messages.last.isUser;
+
+        return Scaffold(
+          body: Column(
+            children: [
+              _Header(
+                topicId: _chat.conversation?.topicId ?? widget.topicId,
+                isFree: (_chat.conversation?.topicId ?? widget.topicId) == null,
+                avatarState: avatarState,
+                onMenu: _chat.conversation == null ? null : _menu,
+              ),
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: _body(c, tts, rate)),
+                    if (_chat.offline)
+                      Positioned(left: 16, right: 16, top: 10, child: _OfflineBanner()),
+                    if (_showJump)
+                      Positioned(
+                        right: 16,
+                        bottom: 8,
+                        child: GestureDetector(
+                          onTap: _jumpToBottom,
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle, boxShadow: c.e2),
+                            child: Icon(CupertinoIcons.chevron_down, size: 18, color: c.text),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              _Composer(
+                controller: _text,
+                fromVoice: _fromVoice,
+                canSend: _chat.canSend,
+                enabled: _chat.conversation != null,
+                hint: canHint ? lastTutor!.hint : null,
+                onHint: _openHint,
+                onSend: () => _send(_text.text),
+                onVoiceText: (t) {
+                  _insert(t);
+                  setState(() => _fromVoice = true);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _body(ChattyColors c, Tts tts, SpeechRate rate) {
+    if (_chat.loadError != null) {
+      return ErrorView(
+        title: _chat.isNew ? 'Couldn’t start the chat' : 'Couldn’t open the chat',
+        message: '${_chat.loadError}',
+        onRetry: _load,
+      );
+    }
+    if (_chat.loading && !_chat.isNew) return const Center(child: CupertinoActivityIndicator());
+
+    final items = <Widget>[];
+    final msgs = _chat.messages;
+    DateTime? prev;
+    for (var i = 0; i < msgs.length; i++) {
+      final m = msgs[i];
+      if (prev == null || m.createdAt.difference(prev).inMinutes >= 60) {
+        items.add(_separator(m.createdAt));
+      }
+      prev = m.createdAt;
+      if (i == 0 && !m.isUser) {
+        items.add(const Padding(
+          padding: EdgeInsets.only(left: 24),
+          child: Align(alignment: Alignment.centerLeft, child: Sticker('hi', size: 140, semanticLabel: 'Chatty waves hello')),
+        ));
+      }
+      if (m.isUser) {
+        items.add(UserBubble(
+          key: ValueKey(m.clientId ?? m.id),
+          message: m,
+          onExplain: () => _openExplain(m),
+          onRetry: () async => _handleResult(await _chat.retry(m)),
+          onDiscard: () => _chat.discard(m),
+        ));
+        if (_chat.celebrate.contains(m.id)) {
+          items.add(const Padding(
+            padding: EdgeInsets.only(left: 24),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Sticker('thumb_up', size: 110, semanticLabel: 'Chatty gives a thumbs up'),
+            ),
+          ));
+        }
+      } else {
+        items.add(TutorBubble(
+          key: ValueKey(m.id),
+          message: m,
+          showTranslation: _translated.contains(m.id),
+          onToggleTranslation: () => setState(() => _translated.contains(m.id) ? _translated.remove(m.id) : _translated.add(m.id)),
+          isPlaying: tts.isPlaying(m.id),
+          playProgress: tts.isPlaying(m.id) ? tts.progress : 0,
+          onPlay: () => tts.toggle(m.id, m.text, rate),
+          onWordTap: (w) => _openWord(m, w),
+          highlightedWord: _lookup?.messageId == m.id ? _lookup!.word : null,
+        ));
+      }
+    }
+    if (msgs.length == 1 && !msgs.first.isUser && msgs.first.quickReplies.isNotEmpty && !_chat.thinking) {
+      items.add(QuickReplies(replies: msgs.first.quickReplies, onTap: (r) => _send(r, input: 'text')));
+    }
+    if (_chat.loading && _chat.isNew) {
+      items.add(const Padding(
+        padding: EdgeInsets.only(left: 24),
+        child: Align(alignment: Alignment.centerLeft, child: Sticker('hi', size: 140, semanticLabel: 'Chatty waves hello')),
+      ));
+    }
+    if (_chat.thinking || (_chat.loading && _chat.isNew)) items.add(const ThinkingBubble());
+
+    final reversed = items.reversed.toList();
+    return ListView.separated(
+      controller: _scroll,
+      reverse: true,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      itemCount: reversed.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (_, i) => reversed[i],
+    );
+  }
+
+  Widget _separator(DateTime t) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final d = DateTime(t.year, t.month, t.day);
+    final label = d == today
+        ? 'Today'
+        : today.difference(d).inDays == 1
+            ? 'Yesterday'
+            : DateFormat('EEE, MMM d').format(t);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: DateSeparator(label: label, time: DateFormat('h:mm a').format(t)),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.topicId, required this.isFree, required this.avatarState, required this.onMenu});
+  final String? topicId;
+  final bool isFree;
+  final AvatarState avatarState;
+  final VoidCallback? onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final topic = topicById(topicId);
+    final subtitle = isFree ? 'Free talk' : '${topic.title} · ${topic.subtitle[0].toLowerCase()}${topic.subtitle.substring(1)}';
+    final status = switch (avatarState) {
+      AvatarState.thinking => 'thinking…',
+      AvatarState.speaking => 'speaking…',
+      AvatarState.idle => null,
+    };
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          decoration: BoxDecoration(color: c.bar, border: Border(bottom: BorderSide(color: c.sep, width: 0.5))),
+          child: SafeArea(
+            bottom: false,
+            child: SizedBox(
+              height: 56,
+              child: Row(
+                children: [
+                  Semantics(
+                    button: true,
+                    label: 'Back to Home',
+                    child: GestureDetector(
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: SizedBox(width: 44, height: 44, child: Icon(CupertinoIcons.chevron_back, color: c.accent, size: 26)),
+                    ),
+                  ),
+                  ChattyAvatar(size: 40, state: avatarState),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Chatty', style: T.headline),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: Text(
+                            status ?? subtitle,
+                            key: ValueKey(status ?? subtitle),
+                            style: T.footnote.copyWith(color: status != null ? c.accent : c.text2),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (onMenu != null)
+                    Semantics(
+                      button: true,
+                      label: 'Conversation options',
+                      child: GestureDetector(
+                        onTap: onMenu,
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          margin: const EdgeInsets.only(right: 6),
+                          alignment: Alignment.center,
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(color: c.fill, shape: BoxShape.circle),
+                            child: Icon(CupertinoIcons.ellipsis, size: 18, color: c.text),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OfflineBanner extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(14), boxShadow: c.e2),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(color: c.fill, shape: BoxShape.circle),
+            child: Icon(CupertinoIcons.wifi_slash, size: 16, color: c.text2),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: 'You’re offline. ', style: TextStyle(fontWeight: FontWeight.w600, color: c.text)),
+                const TextSpan(text: 'Your message is saved — tap Retry when you’re back online.'),
+              ]),
+              style: T.subhead.copyWith(color: c.text2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Text field + mic. While recording, the composer turns into a live transcript + recording bar.
+class _Composer extends ConsumerStatefulWidget {
+  const _Composer({
+    required this.controller,
+    required this.fromVoice,
+    required this.canSend,
+    required this.enabled,
+    required this.hint,
+    required this.onHint,
+    required this.onSend,
+    required this.onVoiceText,
+  });
+
+  final TextEditingController controller;
+  final bool fromVoice;
+  final bool canSend;
+  final bool enabled;
+  final Hint? hint;
+  final ValueChanged<Hint> onHint;
+  final VoidCallback onSend;
+  final ValueChanged<String> onVoiceText;
+
+  @override
+  ConsumerState<_Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends ConsumerState<_Composer> {
+  late final Stt _stt = ref.read(sttProvider);
+  bool _recording = false;
+  bool _finishing = false;
+  String _transcript = '';
+  int _seconds = 0;
+  Timer? _timer;
+  final List<double> _levels = List.filled(28, 0);
+  double _minLevel = double.infinity, _maxLevel = -double.infinity;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onText);
+  }
+
+  void _onText() => setState(() {});
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onText);
+    _timer?.cancel();
+    if (_recording) _stt.cancel();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    await ref.read(ttsProvider).stop();
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+    final ok = await _stt.ensureReady();
+    if (!mounted) return;
+    if (!ok) {
+      showToast(context, 'Allow microphone and speech recognition for Chatty in iOS Settings to talk by voice.');
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _recording = true;
+      _finishing = false;
+      _transcript = '';
+      _seconds = 0;
+      _levels.fillRange(0, _levels.length, 0);
+      _minLevel = double.infinity;
+      _maxLevel = -double.infinity;
+    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _seconds++);
+      if (_seconds >= 120) _done();
+    });
+    await _stt.start(
+      onText: (t, _) {
+        if (mounted && _recording) setState(() => _transcript = t);
+      },
+      onLevel: (l) {
+        if (!mounted || !_recording) return;
+        _minLevel = math.min(_minLevel, l);
+        _maxLevel = math.max(_maxLevel, l);
+        final span = _maxLevel - _minLevel;
+        final norm = span < 0.01 ? 0.0 : ((l - _minLevel) / span).clamp(0.0, 1.0);
+        setState(() {
+          _levels.removeAt(0);
+          _levels.add(norm);
+        });
+      },
+      onError: (e) {
+        if (!mounted || !_recording) return;
+        final silent = e.contains('no_match') || e.contains('speech_timeout');
+        if (silent && _transcript.trim().isNotEmpty) {
+          _done();
+          return;
+        }
+        _stop();
+        showToast(context, silent ? 'I didn’t catch that. Try again a little closer to the mic.' : 'Voice input stopped. Please try again.');
+      },
+    );
+  }
+
+  Future<void> _done() async {
+    if (!_recording || _finishing) return;
+    setState(() => _finishing = true);
+    _timer?.cancel();
+    await _stt.stop();
+    // Give the recognizer a moment to deliver its final result.
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!mounted) return;
+    final text = _transcript.trim();
+    setState(() {
+      _recording = false;
+      _finishing = false;
+    });
+    HapticFeedback.lightImpact();
+    if (text.isEmpty) {
+      showToast(context, 'I didn’t catch that. Try again a little closer to the mic.');
+    } else {
+      widget.onVoiceText(text);
+    }
+  }
+
+  void _stop() {
+    _timer?.cancel();
+    _stt.cancel();
+    setState(() {
+      _recording = false;
+      _finishing = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final hasText = widget.controller.text.trim().isNotEmpty;
+    final bottom = MediaQuery.of(context).padding.bottom;
+
+    if (_recording) {
+      final mm = _seconds ~/ 60, ss = (_seconds % 60).toString().padLeft(2, '0');
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16, 6, 16, math.max(bottom, 12)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(R.card), boxShadow: c.e2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(width: 8, height: 8, decoration: BoxDecoration(color: c.danger, shape: BoxShape.circle)),
+                      const SizedBox(width: 6),
+                      Text('Listening…', style: T.footnote.copyWith(color: c.text2, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _transcript.isEmpty ? 'Start speaking in English…' : _transcript,
+                    style: T.body.copyWith(color: _transcript.isEmpty ? c.text3 : c.text),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(28), boxShadow: c.e2),
+              child: Row(
+                children: [
+                  Semantics(
+                    button: true,
+                    label: 'Cancel recording',
+                    child: GestureDetector(
+                      onTap: _stop,
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(color: c.fill, shape: BoxShape.circle),
+                        child: Icon(CupertinoIcons.xmark, size: 18, color: c.text2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text('$mm:$ss', style: T.headline.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                  const SizedBox(width: 12),
+                  Expanded(child: _Waveform(levels: _levels, color: c.accent)),
+                  const SizedBox(width: 12),
+                  Semantics(
+                    button: true,
+                    label: 'Done',
+                    child: GestureDetector(
+                      onTap: _done,
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(
+                          gradient: ChattyColors.gradient,
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: c.glow,
+                        ),
+                        child: Row(
+                          children: [
+                            _finishing
+                                ? const CupertinoActivityIndicator(color: Colors.white, radius: 8)
+                                : const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Colors.white),
+                            const SizedBox(width: 6),
+                            Text('Done', style: T.headline.copyWith(color: Colors.white)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('Your words go to the message field — edit before sending',
+                style: T.footnote.copyWith(color: c.text3), textAlign: TextAlign.center),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      color: c.bg,
+      padding: EdgeInsets.fromLTRB(16, 0, 16, math.max(bottom, 10) + 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            child: widget.hint != null && !hasText
+                ? Align(
+                    alignment: Alignment.centerRight,
+                    child: Pill(
+                      label: 'What to say?',
+                      icon: CupertinoIcons.lightbulb,
+                      tone: PillTone.hint,
+                      onTap: () => widget.onHint(widget.hint!),
+                    ),
+                  )
+                : const SizedBox(width: double.infinity, height: 6),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: widget.fromVoice ? c.accent : c.sep, width: widget.fromVoice ? 1.5 : 1),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.fromVoice)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Row(
+                            children: [
+                              Icon(CupertinoIcons.mic, size: 12, color: c.accent),
+                              const SizedBox(width: 4),
+                              Text('From your voice', style: T.caption.copyWith(color: c.accent)),
+                              Text(' · edit if needed', style: T.caption.copyWith(color: c.text3, fontWeight: FontWeight.w400)),
+                            ],
+                          ),
+                        ),
+                      TextField(
+                        controller: widget.controller,
+                        enabled: widget.enabled,
+                        minLines: 1,
+                        maxLines: 5,
+                        maxLength: 1000,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: T.body.copyWith(height: 22 / 17),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          counterText: '',
+                          hintText: 'Reply in English…',
+                          hintStyle: T.body.copyWith(color: c.text3),
+                          contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (hasText)
+                Semantics(
+                  button: true,
+                  label: 'Send',
+                  child: GestureDetector(
+                    onTap: widget.canSend ? widget.onSend : null,
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 150),
+                      opacity: widget.canSend ? 1 : 0.45,
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          gradient: ChattyColors.gradient,
+                          shape: BoxShape.circle,
+                          boxShadow: widget.canSend ? c.glow : null,
+                        ),
+                        child: const Icon(CupertinoIcons.arrow_up, color: Colors.white, size: 22),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Semantics(
+                  button: true,
+                  label: 'Record a voice reply',
+                  child: GestureDetector(
+                    onTap: widget.enabled ? _start : null,
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(gradient: ChattyColors.gradient, shape: BoxShape.circle, boxShadow: c.glow),
+                      child: const Icon(CupertinoIcons.mic_fill, color: Colors.white, size: 26),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Waveform extends StatelessWidget {
+  const _Waveform({required this.levels, required this.color});
+  final List<double> levels;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 28,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          for (final l in levels)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 100),
+              width: 3,
+              height: 4 + 24 * l,
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.35 + 0.65 * l), borderRadius: BorderRadius.circular(2)),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -137,11 +137,15 @@ class Pill extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon != null) ...[Icon(icon, size: 15, color: iconColor), const SizedBox(width: 6)],
-                  Text(
-                    label,
-                    style: T.subhead.copyWith(
-                      color: fg,
-                      fontWeight: tone == PillTone.neutral ? FontWeight.w500 : FontWeight.w600,
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: T.subhead.copyWith(
+                        color: fg,
+                        fontWeight: tone == PillTone.neutral ? FontWeight.w500 : FontWeight.w600,
+                      ),
                     ),
                   ),
                   if (trailing != null)
@@ -235,13 +239,14 @@ class Sticker extends StatelessWidget {
   final String name;
   final double size;
   final bool repeat;
+
+  /// What the sticker shows, for readers of the code. Stickers are decorative (the text next to
+  /// them says the same), so VoiceOver skips them rather than read an English label in the RU UI.
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      image: true,
-      label: semanticLabel,
+    return ExcludeSemantics(
       child: Lottie.asset(
         'assets/stickers/$name.tgs',
         decoder: LottieComposition.decodeGZip,
@@ -284,8 +289,8 @@ class DiffText extends StatelessWidget {
             SegmentType.ins => TextStyle(color: c.ins, backgroundColor: c.insBg, fontWeight: FontWeight.w600),
           },
           semanticsLabel: switch (s.type) {
-            SegmentType.del => 'removed ${s.text}',
-            SegmentType.ins => 'added ${s.text}',
+            SegmentType.del => '${context.s.srRemoved} ${s.text}',
+            SegmentType.ins => '${context.s.srAdded} ${s.text}',
             _ => null,
           },
         ),
@@ -498,4 +503,20 @@ void showToast(BuildContext context, String message, {double above = 0}) {
         duration: const Duration(seconds: 3),
       ),
     );
+}
+
+/// Whole calendar days from [a] to [b]. Not `difference().inDays`: the day after a
+/// daylight-saving change is 23 hours long, which would make "yesterday" look like today.
+int calendarDaysBetween(DateTime a, DateTime b) =>
+    DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+
+/// Caps a field at [max] Unicode code points, the way the server (Python) counts length.
+/// `maxLength` counts visible characters, so a flag emoji (2 code points) could slip past it.
+class CodePointLimit extends TextInputFormatter {
+  CodePointLimit(this.max);
+  final int max;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) =>
+      newValue.text.runes.length <= max ? newValue : oldValue;
 }

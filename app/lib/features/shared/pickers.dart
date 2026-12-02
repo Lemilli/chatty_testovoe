@@ -85,9 +85,21 @@ class ListRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                 ],
-                // With a value, the title keeps its natural width and the value takes the rest
-                // (truncating if needed); without one, the title takes the whole row.
-                if (value != null) ...[
+                // A short value ("Русский", "Средний · B1") is never cut: the title wraps instead.
+                // ("Объяснять ошибки на · Русск…" on an iPhone SE.)
+                if (value != null && value!.characters.length <= 14) ...[
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: T.body.copyWith(color: titleColor ?? c.text, height: 22 / 17),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(value!, style: T.body.copyWith(color: c.text2), maxLines: 1),
+                ]
+                // A long value (a name, several interests): the title keeps its natural width and the
+                // value takes the rest, truncating if needed. Without a value, the title takes the row.
+                else if (value != null) ...[
                   // Capped so a long title (large Dynamic Type, a long translation) wraps instead of overflowing.
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.5),
@@ -394,6 +406,7 @@ Future<String?> editName(BuildContext context, {required String initial}) {
                   controller: ctl,
                   autofocus: true,
                   maxLength: 40,
+                  inputFormatters: [CodePointLimit(40)],
                   textCapitalization: TextCapitalization.words,
                   style: T.body,
                   onChanged: (_) => setState(() {}),

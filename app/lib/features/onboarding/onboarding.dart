@@ -75,171 +75,187 @@ class WelcomeScreen extends ConsumerWidget {
     final c = context.c;
     final s = context.s;
     final lang = ref.watch(appLangProvider);
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 34,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const ChattyAvatar(size: 28),
-                      const SizedBox(width: 8),
-                      Text('Chatty', style: T.headline.copyWith(fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                  // Beginners may not read English yet: let them switch the interface right away.
-                  Positioned(
-                    right: 16,
-                    child: CupertinoSlidingSegmentedControl<AppLang>(
-                      groupValue: lang,
-                      backgroundColor: c.fill,
-                      thumbColor: c.surface,
-                      padding: const EdgeInsets.all(2),
-                      children: {
-                        for (final l in AppLang.values)
-                          l: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: Text(
-                              l.code.toUpperCase(),
-                              style: T.footnote.copyWith(
-                                color: c.text,
-                                fontWeight: l == lang ? FontWeight.w700 : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                      },
-                      onValueChanged: (l) {
-                        if (l != null) ref.read(appLangProvider.notifier).set(l);
-                      },
+    // A one-screen hero: with the largest Dynamic Type sizes on an iPhone SE its text pushed the
+    // button off the screen, so text grows only up to 125 % here (the steps after it grow fully).
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.25)),
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 34,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const ChattyAvatar(size: 28),
+                        const SizedBox(width: 8),
+                        Text('Chatty', style: T.headline.copyWith(fontWeight: FontWeight.w700)),
+                      ],
                     ),
-                  ),
-                ],
+                    // Beginners may not read English yet: let them switch the interface right away.
+                    Positioned(
+                      right: 16,
+                      child: CupertinoSlidingSegmentedControl<AppLang>(
+                        groupValue: lang,
+                        backgroundColor: c.fill,
+                        thumbColor: c.surface,
+                        padding: const EdgeInsets.all(2),
+                        children: {
+                          for (final l in AppLang.values)
+                            l: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Text(
+                                l.code.toUpperCase(),
+                                style: T.footnote.copyWith(
+                                  color: c.text,
+                                  fontWeight: l == lang ? FontWeight.w700 : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                        },
+                        onValueChanged: (l) {
+                          if (l != null) ref.read(appLangProvider.notifier).set(l);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final d = (box.maxHeight - 20).clamp(200.0, 344.0);
-                  return Stack(
-                    alignment: Alignment.topCenter,
-                    children: [
-                      Positioned(
-                        top: 14,
-                        child: Container(
-                          width: d,
-                          height: d,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: c.accentLine.withValues(alpha: 0.7)),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    // The picture gives way to the text and the button when space runs out.
+                    if (box.maxHeight < 160) return const SizedBox.shrink();
+                    final d = (box.maxHeight - 20).clamp(140.0, 344.0);
+                    return Stack(
+                      alignment: Alignment.topCenter,
+                      children: [
+                        Positioned(
+                          top: 14,
+                          child: Container(
+                            width: d,
+                            height: d,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.accentLine.withValues(alpha: 0.7)),
+                            ),
                           ),
                         ),
-                      ),
-                      Positioned(
-                        top: 14 + d * 0.064,
-                        child: Container(
-                          width: d * 0.872,
-                          height: d * 0.872,
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: c.pink),
+                        Positioned(
+                          top: 14 + d * 0.064,
+                          child: Container(
+                            width: d * 0.872,
+                            height: d * 0.872,
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: c.pink),
+                          ),
                         ),
-                      ),
-                      Positioned(
-                        top: 6,
-                        child: Sticker('hi', size: d * 0.98, repeat: true, semanticLabel: 'Chatty waving hello'),
-                      ),
-                      Positioned(
-                        right: 20,
-                        bottom: 6,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Container(
-                              constraints: const BoxConstraints(maxWidth: 300),
-                              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-                              decoration: BoxDecoration(
-                                color: c.accentTint,
-                                borderRadius: const BorderRadius.only(
-                                  topLeft: Radius.circular(R.bubble),
-                                  topRight: Radius.circular(R.bubble),
-                                  bottomLeft: Radius.circular(R.bubble),
-                                  bottomRight: Radius.circular(R.tail),
-                                ),
-                                boxShadow: c.e2,
-                              ),
-                              child: const DiffText([
-                                Segment(SegmentType.equal, 'I'),
-                                Segment(SegmentType.del, 'visit'),
-                                Segment(SegmentType.ins, 'visited'),
-                                Segment(SegmentType.equal, 'Turkey last summer.'),
-                              ]),
-                            ),
-                            const SizedBox(height: 8),
-                            Container(
-                              height: 30,
-                              padding: const EdgeInsets.only(left: 10, right: 12),
-                              decoration: BoxDecoration(
-                                color: c.surface,
-                                borderRadius: BorderRadius.circular(15),
-                                boxShadow: c.e2,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(CupertinoIcons.book, size: 15, color: c.accent),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    s.welcomeRule,
-                                    style: T.subhead.copyWith(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: c.accent,
-                                    ),
+                        Positioned(
+                          top: 6,
+                          child: Sticker('hi', size: d * 0.98, repeat: true, semanticLabel: 'Chatty waving hello'),
+                        ),
+                        // Bounded on both sides: with large text in Russian the rule pill grew past
+                        // the left edge of the screen.
+                        Positioned(
+                          left: 20,
+                          right: 20,
+                          bottom: 6,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Container(
+                                constraints: const BoxConstraints(maxWidth: 300),
+                                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+                                decoration: BoxDecoration(
+                                  color: c.accentTint,
+                                  borderRadius: const BorderRadius.only(
+                                    topLeft: Radius.circular(R.bubble),
+                                    topRight: Radius.circular(R.bubble),
+                                    bottomLeft: Radius.circular(R.bubble),
+                                    bottomRight: Radius.circular(R.tail),
                                   ),
-                                ],
+                                  boxShadow: c.e2,
+                                ),
+                                child: const DiffText([
+                                  Segment(SegmentType.equal, 'I'),
+                                  Segment(SegmentType.del, 'visit'),
+                                  Segment(SegmentType.ins, 'visited'),
+                                  Segment(SegmentType.equal, 'Turkey last summer.'),
+                                ]),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 8),
+                              Container(
+                                height: 30,
+                                padding: const EdgeInsets.only(left: 10, right: 12),
+                                decoration: BoxDecoration(
+                                  color: c.surface,
+                                  borderRadius: BorderRadius.circular(15),
+                                  boxShadow: c.e2,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(CupertinoIcons.book, size: 15, color: c.accent),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          s.welcomeRule,
+                                          maxLines: 1,
+                                          style: T.subhead.copyWith(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: c.accent,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
-              child: Column(
-                children: [
-                  Text(
-                    s.welcomeTitle,
-                    textAlign: TextAlign.center,
-                    style: T.title1.copyWith(fontSize: 30, height: 36 / 30, letterSpacing: -0.6),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    s.welcomeSubtitle,
-                    textAlign: TextAlign.center,
-                    style: T.body.copyWith(color: c.text2, height: 24 / 17),
-                  ),
-                ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 14, 28, 0),
+                child: Column(
+                  children: [
+                    Text(
+                      s.welcomeTitle,
+                      textAlign: TextAlign.center,
+                      style: T.title1.copyWith(fontSize: 30, height: 36 / 30, letterSpacing: -0.6),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      s.welcomeSubtitle,
+                      textAlign: TextAlign.center,
+                      style: T.body.copyWith(color: c.text2, height: 24 / 17),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 26, 16, 8),
-              child: Column(
-                children: [
-                  GradientButton(label: s.getStarted, onPressed: onStart),
-                  const SizedBox(height: 10),
-                  Text(s.setupTime, style: T.footnote.copyWith(color: c.text3)),
-                ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 26, 16, 8),
+                child: Column(
+                  children: [
+                    GradientButton(label: s.getStarted, onPressed: onStart),
+                    const SizedBox(height: 10),
+                    Text(s.setupTime, style: T.footnote.copyWith(color: c.text3)),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -411,7 +427,7 @@ class _AboutStepState extends State<AboutStep> {
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.done,
                     maxLength: 40,
-                    inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\t]'))],
+                    inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\t]')), CodePointLimit(40)],
                     style: T.body.copyWith(height: 1.3),
                     decoration: InputDecoration(
                       isDense: true,
@@ -488,7 +504,9 @@ class LevelStep extends StatelessWidget {
             children: [
               Icon(CupertinoIcons.arrow_2_circlepath, size: 14, color: c.text3),
               const SizedBox(width: 6),
-              Text(context.s.changeAnytime, style: T.footnote.copyWith(color: c.text3)),
+              Flexible(
+                child: Text(context.s.changeAnytime, style: T.footnote.copyWith(color: c.text3)),
+              ),
             ],
           ),
         ],
@@ -528,7 +546,8 @@ class _InterestsStepState extends ConsumerState<InterestsStep> {
       ref.read(pendingChatProvider.notifier).set(null);
       if (mounted) {
         setState(() => _saving = false);
-        showToast(context, context.s.error(e));
+        // Above the footer, so the message doesn't hide the button to try again.
+        showToast(context, context.s.error(e), above: 76);
       }
     }
   }

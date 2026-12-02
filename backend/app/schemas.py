@@ -17,7 +17,7 @@ SegmentType = Literal["equal", "del", "ins"]
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 LanguageCode = Annotated[
-    str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[a-z]{2,3}$")
+    str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[a-z]{2}$")  # ISO 639-1
 ]
 
 
@@ -187,14 +187,20 @@ class WordLookup(Strict):
     context: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
 
 
+def _text(max_length: int):
+    return Annotated[str, StringConstraints(strip_whitespace=True, max_length=max_length)]
+
+
 class WordCard(BaseModel):
+    # Saved cards come back from the client, so every field is bounded (a huge one would bloat
+    # every GET /words, or exceed Mongo's 16 MB document limit and fail with a 500).
     word: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
-    ipa: str
-    part_of_speech: str
-    translation: str
-    definition: str
-    example: str
-    note: str | None = None
+    ipa: _text(100)
+    part_of_speech: _text(60)
+    translation: _text(300)
+    definition: _text(600)
+    example: _text(600)
+    note: _text(600) | None = None
 
 
 class SaveWord(WordCard):

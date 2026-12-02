@@ -422,3 +422,23 @@ def test_english_native_speaker_gets_no_translations(client: TestClient, fake_ai
     assert pair["tutor_message"]["translation"] is None
     detail = client.get(f"/v1/conversations/{data['conversation']['id']}", headers=headers).json()
     assert [m["translation"] for m in detail["messages"]] == [None, None, None]
+
+
+def test_chatty_introduces_herself_once(client: TestClient, onboarded: dict, fake_ai: FakeTutor) -> None:
+    conv_id = start(client, onboarded)["conversation"]["id"]
+    assert client.delete(f"/v1/conversations/{conv_id}", headers=onboarded).status_code == 204
+    start(client, onboarded)
+    openings = [c for kind, c in fake_ai.calls if kind == "opening"]
+    assert [o["first_ever"] for o in openings] == [True, False]
+
+
+def test_saved_words_are_validated_like_lookups(client: TestClient, onboarded: dict) -> None:
+    card = {"word": "dish", "ipa": "/dɪʃ/", "part_of_speech": "noun", "translation": "блюдо",
+            "definition": "food", "example": "A tasty dish."}
+    for junk in ["_", "@@@", "123"]:
+        assert client.post("/v1/words", json={**card, "word": junk}, headers=onboarded).status_code == 422
+    assert client.post("/v1/words", json={**card, "definition": "x" * 601}, headers=onboarded).status_code == 422
+    first = client.post("/v1/words", json={**card, "word": "café"}, headers=onboarded)
+    again = client.post("/v1/words", json={**card, "word": "café_"}, headers=onboarded)
+    assert first.status_code == 201 and again.status_code == 200
+    assert client.put("/v1/me", json={"native_language": "eng"}, headers=onboarded).status_code == 422

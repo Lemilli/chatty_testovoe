@@ -33,12 +33,13 @@ class MainShell extends ConsumerStatefulWidget {
   ConsumerState<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends ConsumerState<MainShell> {
+class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserver {
   int _tab = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Right after onboarding, jump straight into the first conversation.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final topic = ref.read(pendingChatProvider);
@@ -47,6 +48,22 @@ class _MainShellState extends ConsumerState<MainShell> {
         openChat(context, ref, topicId: topic);
       }
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Back from the background (maybe the next morning): the date, streak and "words today"
+  /// on Home would otherwise stay as they were.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.invalidate(statsProvider);
+      ref.invalidate(conversationsProvider);
+    }
   }
 
   @override

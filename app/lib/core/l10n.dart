@@ -73,6 +73,13 @@ abstract class S {
   String get errAi;
   String get errGeneric;
   String get cantReachChatty;
+
+  /// The model labels each edit with a short English tag (Tense, Articles…) and a part of
+  /// speech (noun, verb…). Shown in the interface language; unknown tags stay as they are.
+  Map<String, String> get _tagNames => const {};
+  String grammarTag(String tag) => _tagNames[tag.trim().toLowerCase()] ?? tag;
+  String partOfSpeech(String pos) => _tagNames[pos.trim().toLowerCase()] ?? pos;
+
   String error(Object e) {
     if (e is ApiException) {
       return switch (e.kind) {
@@ -97,6 +104,9 @@ abstract class S {
   String get yourName;
   String get namePlaceholder;
   String get explanationsIn;
+
+  /// Short row title in Settings (the question form wrapped awkwardly on an iPhone SE).
+  String get explanationsLanguage;
   String get explanationsInHint;
   String get levelTitle;
   String levelSubtitle(String name);
@@ -119,8 +129,10 @@ abstract class S {
 
   // Home
   String greeting(DateTime now);
-  String get dayStreak;
-  String get wordsToday;
+
+  /// Labels under the numbers: [n] picks the plural form (null stats use the "many" form).
+  String dayStreak(int n);
+  String wordsToday(int n);
   String get accuracy;
   String get yourProgress;
   String get streakAbout;
@@ -206,6 +218,10 @@ abstract class S {
   String whatChanged(int n);
   String rulesIn(String language);
   String get removed;
+
+  /// VoiceOver words for crossed-out / added text in a correction.
+  String get srRemoved;
+  String get srAdded;
   String get stillUnsure;
   String get askFollowUp;
   String get followUpLimit;
@@ -340,6 +356,8 @@ class _En extends S {
   @override
   String get explanationsIn => 'Explain mistakes in';
   @override
+  String get explanationsLanguage => 'Explanations';
+  @override
   String get explanationsInHint => 'Rules, translations and word cards will be in this language.';
   @override
   String get levelTitle => 'What’s your English level?';
@@ -398,9 +416,9 @@ class _En extends S {
   }
 
   @override
-  String get dayStreak => 'day streak';
+  String dayStreak(int n) => 'day streak';
   @override
-  String get wordsToday => 'words today';
+  String wordsToday(int n) => n == 1 ? 'word today' : 'words today';
   @override
   String get accuracy => 'no mistakes';
   @override
@@ -571,7 +589,7 @@ class _En extends S {
   String get milestoneNext => 'Great chat!';
   @override
   String milestoneStats(int messages, int fixes, int minutes) =>
-      '$messages messages · $fixes ${fixes == 1 ? 'fix' : 'fixes'} learned · $minutes min';
+      '$messages ${messages == 1 ? 'message' : 'messages'} · $fixes ${fixes == 1 ? 'fix' : 'fixes'} learned · $minutes min';
 
   @override
   String get explanation => 'Explanation';
@@ -591,6 +609,10 @@ class _En extends S {
   String rulesIn(String language) => 'Rules in $language';
   @override
   String get removed => 'removed';
+  @override
+  String get srRemoved => 'removed';
+  @override
+  String get srAdded => 'added';
   @override
   String get stillUnsure => 'Still unsure?';
   @override
@@ -693,6 +715,27 @@ class _En extends S {
 }
 
 class _Ru extends S {
+  @override
+  Map<String, String> get _tagNames => const {
+    // Edit categories
+    'tense': 'Время', 'tenses': 'Время', 'articles': 'Артикли', 'article': 'Артикли',
+    'prepositions': 'Предлоги', 'preposition': 'Предлоги', 'spelling': 'Орфография',
+    'agreement': 'Согласование', 'subject-verb agreement': 'Согласование',
+    'word order': 'Порядок слов', 'word choice': 'Выбор слова', 'vocabulary': 'Лексика',
+    'nouns': 'Существительные', 'plural': 'Множ. число', 'plurals': 'Множ. число',
+    'verbs': 'Глаголы', 'verb form': 'Форма глагола', 'infinitive': 'Инфинитив',
+    '-ed / -ing': '-ed / -ing', 'pronouns': 'Местоимения', 'grammar': 'Грамматика',
+    'punctuation': 'Пунктуация', 'missing word': 'Пропущено слово', 'extra word': 'Лишнее слово',
+    'adjectives': 'Прилагательные', 'adverbs': 'Наречия', 'comparatives': 'Сравнение',
+    'modal verbs': 'Модальные глаголы', 'conditionals': 'Условные предложения',
+    'questions': 'Вопросы', 'negation': 'Отрицание', 'possessives': 'Притяжательные',
+    'collocation': 'Сочетаемость', 'other': 'Другое',
+    // Parts of speech
+    'noun': 'существительное', 'verb': 'глагол', 'adjective': 'прилагательное', 'adverb': 'наречие',
+    'pronoun': 'местоимение', 'conjunction': 'союз', 'interjection': 'междометие',
+    'determiner': 'определитель', 'phrase': 'выражение', 'phrasal verb': 'фразовый глагол',
+    'idiom': 'идиома', 'numeral': 'числительное', 'number': 'числительное',
+  };
   const _Ru();
   @override
   String get localeName => 'ru';
@@ -764,6 +807,8 @@ class _Ru extends S {
   @override
   String get explanationsIn => 'Объяснять ошибки на';
   @override
+  String get explanationsLanguage => 'Язык объяснений';
+  @override
   String get explanationsInHint => 'На этом языке будут правила, переводы и карточки слов.';
   @override
   String get levelTitle => 'Какой у вас уровень английского?';
@@ -831,9 +876,9 @@ class _Ru extends S {
   }
 
   @override
-  String get dayStreak => 'дней подряд';
+  String dayStreak(int n) => '${_ruPlural(n, 'день', 'дня', 'дней')} подряд';
   @override
-  String get wordsToday => 'слов сегодня';
+  String wordsToday(int n) => '${_ruPlural(n, 'слово', 'слова', 'слов')} сегодня';
   @override
   String get accuracy => 'без ошибок';
   @override
@@ -1025,6 +1070,10 @@ class _Ru extends S {
   String rulesIn(String language) => 'Правила: ${language.toLowerCase()}';
   @override
   String get removed => 'убрать';
+  @override
+  String get srRemoved => 'зачёркнуто';
+  @override
+  String get srAdded => 'добавлено';
   @override
   String get stillUnsure => 'Остались вопросы?';
   @override

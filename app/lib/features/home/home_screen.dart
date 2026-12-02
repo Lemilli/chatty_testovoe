@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,8 +21,9 @@ String timeAgo(S s, DateTime t) {
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(t.year, t.month, t.day);
   if (day == today) return DateFormat.jm(s.localeName).format(t);
-  if (today.difference(day).inDays == 1) return s.yesterday;
-  if (today.difference(day).inDays < 7) return s.dateFormat('EEE').format(t);
+  final days = calendarDaysBetween(day, today);
+  if (days == 1) return s.yesterday;
+  if (days < 7) return s.dateFormat('EEE').format(t);
   return DateFormat.MMMd(s.localeName).format(t);
 }
 
@@ -38,12 +41,41 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final s = context.s;
     final conversations = ref.watch(conversationsProvider);
     final stats = ref.watch(statsProvider);
     final now = DateTime.now();
     final list = conversations.value ?? const <Conversation>[];
 
+    return Stack(
+      children: [
+        _scroll(context, ref, list, conversations, stats, now),
+        // Scrolled content slides under a frosted strip, not under the clock and battery.
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: MediaQuery.paddingOf(context).top,
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: ColoredBox(color: c.bar),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _scroll(
+    BuildContext context,
+    WidgetRef ref,
+    List<Conversation> list,
+    AsyncValue<List<Conversation>> conversations,
+    AsyncValue<Stats> stats,
+    DateTime now,
+  ) {
+    final c = context.c;
+    final s = context.s;
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       slivers: [
@@ -65,9 +97,14 @@ class HomeScreen extends ConsumerWidget {
                   style: T.footnote.copyWith(color: c.text3, fontWeight: FontWeight.w600, letterSpacing: 0.3),
                 ),
                 const SizedBox(height: 2),
+                // Large titles grow less than body text (as in iOS), so a long name on an iPhone SE
+                // with big Dynamic Type wraps at its hyphen instead of breaking mid-word.
                 Text(
                   '${s.greeting(now)}, ${user.name}',
                   style: T.largeTitle.copyWith(fontSize: 32, height: 38 / 32, letterSpacing: -0.6),
+                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 16),
                 _StatsCard(stats: stats.value),
@@ -107,11 +144,12 @@ class HomeScreen extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverGrid.builder(
             itemCount: topics.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
-              mainAxisExtent: 108,
+              // Grows with Dynamic Type so two lines of subtitle still fit.
+              mainAxisExtent: MediaQuery.textScalerOf(context).scale(108).clamp(108, 160),
             ),
             itemBuilder: (context, i) => _TopicTile(
               topic: topics[i],
@@ -151,12 +189,11 @@ class HomeScreen extends ConsumerWidget {
                       ),
                       onDismissed: (_) async {
                         try {
-                          await ref.read(apiProvider).deleteConversation(conv.id);
+                          await ref.read(conversationsProvider.notifier).remove(conv.id);
+                          ref.invalidate(statsProvider);
                         } catch (e) {
                           if (context.mounted) showToast(context, s.error(e));
                         }
-                        ref.invalidate(conversationsProvider);
-                        ref.invalidate(statsProvider);
                       },
                       child: _ConversationCard(
                         conversation: conv,
@@ -191,18 +228,28 @@ class _StatsCard extends StatelessWidget {
     final c = context.c;
     final l = context.s;
     final s = stats;
+    // Cells are ~87 pt wide on an iPhone SE: big numbers or large Dynamic Type shrink to fit.
     Widget cell(String value, String label, {IconData? icon}) => Expanded(
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[Icon(icon, size: 16, color: c.accent), const SizedBox(width: 3)],
-              Text(value, style: T.title2.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-            ],
-          ),
-          Text(label, style: T.footnote.copyWith(color: c.text2, fontSize: 12)),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3), // labels never touch each other
+        child: Column(
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[Icon(icon, size: 16, color: c.accent), const SizedBox(width: 3)],
+                  Text(value, style: T.title2.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                ],
+              ),
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label, style: T.footnote.copyWith(color: c.text2, fontSize: 12), maxLines: 1),
+            ),
+          ],
+        ),
       ),
     );
     Widget divider() => Container(width: 0.5, height: 32, color: c.sep);
@@ -218,9 +265,13 @@ class _StatsCard extends StatelessWidget {
               child: Row(
                 children: [
                   const Sticker('love', size: 64, semanticLabel: 'Chatty holding a heart'),
-                  cell(s == null ? '—' : '${s.streakDays}', l.dayStreak, icon: CupertinoIcons.flame_fill),
+                  cell(
+                    s == null ? '—' : '${s.streakDays}',
+                    l.dayStreak(s?.streakDays ?? 5),
+                    icon: CupertinoIcons.flame_fill,
+                  ),
                   divider(),
-                  cell(s == null ? '—' : '${s.wordsToday}', l.wordsToday),
+                  cell(s == null ? '—' : '${s.wordsToday}', l.wordsToday(s?.wordsToday ?? 5)),
                   divider(),
                   cell(_accuracy(s), l.accuracy),
                 ],
@@ -259,12 +310,15 @@ class _ProgressSheet extends StatelessWidget {
               width: 92,
               child: Column(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (icon != null) ...[Icon(icon, size: 16, color: c.accent), const SizedBox(width: 3)],
-                      Text(value, style: T.title2.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                    ],
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (icon != null) ...[Icon(icon, size: 16, color: c.accent), const SizedBox(width: 3)],
+                        Text(value, style: T.title2.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                      ],
+                    ),
                   ),
                   Text(
                     label,
@@ -285,8 +339,13 @@ class _ProgressSheet extends StatelessWidget {
     return SheetFrame(
       title: l.yourProgress,
       children: [
-        row(s == null ? '—' : '${s.streakDays}', l.dayStreak, l.streakAbout, icon: CupertinoIcons.flame_fill),
-        row(s == null ? '—' : '${s.wordsToday}', l.wordsToday, l.wordsTodayAbout),
+        row(
+          s == null ? '—' : '${s.streakDays}',
+          l.dayStreak(s?.streakDays ?? 5),
+          l.streakAbout,
+          icon: CupertinoIcons.flame_fill,
+        ),
+        row(s == null ? '—' : '${s.wordsToday}', l.wordsToday(s?.wordsToday ?? 5), l.wordsTodayAbout),
         row(accuracy, l.accuracy, accuracy == '—' ? '${l.accuracyAbout} ${l.accuracyEmpty}' : l.accuracyAbout),
       ],
     );
@@ -329,7 +388,12 @@ class _ConversationCard extends StatelessWidget {
                         child: Text(title, style: T.headline, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                       const SizedBox(width: 8),
-                      Text(timeAgo(s, conversation.updatedAt), style: T.footnote.copyWith(color: c.text3)),
+                      // Secondary: grows less with Dynamic Type, so the topic keeps more than 4 letters.
+                      Text(
+                        timeAgo(s, conversation.updatedAt),
+                        style: T.footnote.copyWith(color: c.text3),
+                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -412,9 +476,11 @@ class _TopicTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final s = context.s;
+    final title = s.topicTitle(topic.id);
+    final style = T.headline.copyWith(fontSize: 16);
     return Semantics(
       button: true,
-      label: '${s.topicTitle(topic.id)}. ${s.topicSubtitle(topic.id)}',
+      label: '$title. ${s.topicSubtitle(topic.id)}',
       child: GestureDetector(
         onTap: onTap,
         child: CardBox(
@@ -431,13 +497,16 @@ class _TopicTile extends StatelessWidget {
                     child: Icon(topic.icon, size: 15, color: c.accent),
                   ),
                   const SizedBox(width: 8),
+                  // Several words wrap onto two lines; a single long word («Повседневность» on an
+                  // iPhone SE) shrinks a little instead of breaking in the middle.
                   Expanded(
-                    child: Text(
-                      s.topicTitle(topic.id),
-                      style: T.headline.copyWith(fontSize: 16),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: title.contains(' ')
+                        ? Text(title, style: style, maxLines: 2, overflow: TextOverflow.ellipsis)
+                        : FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(title, style: style, maxLines: 1),
+                          ),
                   ),
                 ],
               ),

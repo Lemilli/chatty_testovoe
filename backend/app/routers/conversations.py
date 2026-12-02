@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 
 from bson import ObjectId
 from fastapi import APIRouter, Request, Response, status
@@ -42,6 +43,24 @@ async def _load_conversation(db: AsyncDatabase, caller: Caller, conversation_id:
     return conv
 
 
+
+# In-flight sends by "conversation:client_id". The API runs as one process (see Dockerfile),
+# so an in-memory lock is enough to serialise duplicates of the same message.
+_inflight: dict[str, list] = {}
+
+
+@asynccontextmanager
+async def _one_at_a_time(key: str):
+    entry = _inflight.setdefault(key, [asyncio.Lock(), 0])
+    entry[1] += 1
+    try:
+        async with entry[0]:
+            yield
+    finally:
+        entry[1] -= 1
+        if entry[1] == 0:
+            _inflight.pop(key, None)
+
 @router.get("", response_model=list[ConversationSummary])
 async def list_conversations(caller: CallerDep, db: DbDep) -> list[ConversationSummary]:
     cursor = db.conversations.find({"device_id": caller.device_id}).sort(
@@ -56,7 +75,10 @@ async def create_conversation(
 ) -> ConversationDetail:
     """Start a conversation; Chatty writes the first message. Nothing is stored if the AI fails."""
     user = await load_user(db, caller)
-    first_ever = await db.conversations.count_documents({"device_id": caller.device_id}, limit=1) == 0
+    # Chatty introduces herself once per learner, not again after they delete their conversations.
+    first_ever = not user.get("introduced") and (
+        await db.conversations.count_documents({"device_id": caller.device_id}, limit=1) == 0
+    )
     previous = db.conversations.find(
         {"device_id": caller.device_id, "topic_id": body.topic_id, "opening_question": {"$type": "string"}},
         {"opening_question": 1},
@@ -99,6 +121,8 @@ async def create_conversation(
     except Exception:
         await db.conversations.delete_one({"_id": conversation["_id"]})
         raise
+    if not user.get("introduced"):
+        await db.users.update_one({"_id": caller.device_id}, {"$set": {"introduced": True}})
     return ConversationDetail(
         conversation=conversation_view(conversation), messages=[message_view(message)]
     )
@@ -160,71 +184,74 @@ async def send_message(
     """
     conv = await _load_conversation(db, caller, conversation_id)
     client_id = str(body.client_id)
-    if (pair := await _find_pair(db, conv["_id"], client_id)) is not None:
-        return pair
+    # A retry that arrives while the first request is still waiting for the model (the client
+    # timed out first) waits for it and returns the stored pair instead of paying for a second call.
+    async with _one_at_a_time(f"{conv['_id']}:{client_id}"):
+        if (pair := await _find_pair(db, conv["_id"], client_id)) is not None:
+            return pair
 
-    user = await load_user(db, caller)
-    limit = request.app.state.settings.history_limit
-    recent = db.messages.find({"conversation_id": conv["_id"]}).sort(
-        [("created_at", -1), ("_id", -1)]
-    ).limit(limit)
-    history = list(reversed([m async for m in recent]))
+        user = await load_user(db, caller)
+        limit = request.app.state.settings.history_limit
+        recent = db.messages.find({"conversation_id": conv["_id"]}).sort(
+            [("created_at", -1), ("_id", -1)]
+        ).limit(limit)
+        history = list(reversed([m async for m in recent]))
 
-    received_at = utcnow()
-    ctx = context_for(user, conv.get("topic_id"), history, received_at.astimezone(caller.tz))
-    try:
-        result = await ai.reply(ctx, body.text)
-    except AIUnavailableError:
-        raise ai_unavailable() from None
-
-    replied_at = max(utcnow(), received_at)
-    user_doc = user_message_doc(
-        conversation_id=conv["_id"],
-        device_id=caller.device_id,
-        text=body.text,
-        client_id=client_id,
-        input_kind=body.input,
-        correction=build_correction(body.text, result.correction),
-        created_at=received_at,
-    )
-    tutor_doc = tutor_message_doc(
-        conversation_id=conv["_id"],
-        device_id=caller.device_id,
-        text=result.reply,
-        translation=tutor_translation(user, result.reply_translation),
-        hint=build_hint(result.hint),
-        reply_to=user_doc["_id"],
-        created_at=replied_at,
-    )
-
-    for _ in range(2):
+        received_at = utcnow()
+        ctx = context_for(user, conv.get("topic_id"), history, received_at.astimezone(caller.tz))
         try:
-            await db.messages.insert_many([user_doc, tutor_doc], ordered=True)
-            break
-        except BulkWriteError as exc:
-            if not _is_duplicate(exc):
-                raise
-            # Same client_id already stored by a concurrent request: return that pair.
-            if (pair := await _wait_for_pair(db, conv["_id"], client_id)) is not None:
-                return pair
-            # A user message without a reply is left over from a crashed request: replace it.
-            log.warning("Replacing orphan user message (conversation=%s)", conv["_id"])
-            await db.messages.delete_one(
-                {"conversation_id": conv["_id"], "role": "user", "client_id": client_id}
-            )
-    else:
-        raise APIError(409, "conflict", "This message is already being processed. Please retry.")
+            result = await ai.reply(ctx, body.text)
+        except AIUnavailableError:
+            raise ai_unavailable() from None
 
-    updated = await db.conversations.update_one(
-        {"_id": conv["_id"], "device_id": caller.device_id},
-        {
-            "$set": {"updated_at": replied_at, "last_message_preview": preview(tutor_doc["text"])},
-            "$inc": {"message_count": 2},
-        },
-    )
-    if updated.matched_count == 0:
-        # The conversation was deleted while Chatty was thinking.
-        await db.messages.delete_many({"_id": {"$in": [user_doc["_id"], tutor_doc["_id"]]}})
-        raise not_found("conversation")
+        replied_at = max(utcnow(), received_at)
+        user_doc = user_message_doc(
+            conversation_id=conv["_id"],
+            device_id=caller.device_id,
+            text=body.text,
+            client_id=client_id,
+            input_kind=body.input,
+            correction=build_correction(body.text, result.correction),
+            created_at=received_at,
+        )
+        tutor_doc = tutor_message_doc(
+            conversation_id=conv["_id"],
+            device_id=caller.device_id,
+            text=result.reply,
+            translation=tutor_translation(user, result.reply_translation),
+            hint=build_hint(result.hint),
+            reply_to=user_doc["_id"],
+            created_at=replied_at,
+        )
 
-    return MessagePair(user_message=message_view(user_doc), tutor_message=message_view(tutor_doc))
+        for _ in range(2):
+            try:
+                await db.messages.insert_many([user_doc, tutor_doc], ordered=True)
+                break
+            except BulkWriteError as exc:
+                if not _is_duplicate(exc):
+                    raise
+                # Same client_id already stored by a concurrent request: return that pair.
+                if (pair := await _wait_for_pair(db, conv["_id"], client_id)) is not None:
+                    return pair
+                # A user message without a reply is left over from a crashed request: replace it.
+                log.warning("Replacing orphan user message (conversation=%s)", conv["_id"])
+                await db.messages.delete_one(
+                    {"conversation_id": conv["_id"], "role": "user", "client_id": client_id}
+                )
+        else:
+            raise APIError(409, "conflict", "This message is already being processed. Please retry.")
+
+        updated = await db.conversations.update_one(
+            {"_id": conv["_id"], "device_id": caller.device_id},
+            {
+                "$set": {"updated_at": replied_at, "last_message_preview": preview(tutor_doc["text"])},
+                "$inc": {"message_count": 2},
+            },
+        )
+        if updated.matched_count == 0:
+            # The conversation was deleted while Chatty was thinking.
+            await db.messages.delete_many({"_id": {"$in": [user_doc["_id"], tutor_doc["_id"]]}})
+            raise not_found("conversation")
+
+        return MessagePair(user_message=message_view(user_doc), tutor_message=message_view(tutor_doc))

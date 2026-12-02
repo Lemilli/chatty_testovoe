@@ -150,11 +150,20 @@ def native_is_english(learner: Learner) -> bool:
     return learner.native_language == "en"
 
 
+def _with_register(learner: Learner) -> str:
+    """The native language's name, plus the polite form for Russian: the app says «вы», and
+    the model otherwise drifts into «ты» («Расскажи…»)."""
+    name = language_name(learner.native_language)
+    if learner.native_language == "ru":
+        return f'{name} (address the learner politely as «вы»: «Расскажите», not «Расскажи»)'
+    return name
+
+
 def explain_language(learner: Learner) -> str:
     """The language for rules, notes and answers: the native language, or plain English."""
     if native_is_english(learner):
         return "simple, plain English"
-    return language_name(learner.native_language)
+    return _with_register(learner)
 
 
 def translation_rule(learner: Learner, what: str) -> str:
@@ -164,7 +173,7 @@ def translation_rule(learner: Learner, what: str) -> str:
 
 
 def hint_rules(learner: Learner) -> str:
-    ideas_language = "English" if native_is_english(learner) else language_name(learner.native_language)
+    ideas_language = "English" if native_is_english(learner) else _with_register(learner)
     return f"""hint — help the learner answer YOUR question (the one your message ends with):
 - question: that question, restated simply in English.
 - ideas: exactly 2 short ideas in {ideas_language} (max 8 words each) of what they could talk about.

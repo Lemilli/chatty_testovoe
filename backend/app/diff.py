@@ -17,7 +17,15 @@ _WORD_RE = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*")
 
 
 def _key(token: str) -> str:
-    return token.replace("’", "'").replace("‘", "'").strip(_EDGE_PUNCT).casefold()
+    token = token.replace("’", "'").replace("‘", "'")
+    core = token.strip(_EDGE_PUNCT)
+    # A possessive plural keeps its apostrophe ("students'" is not "students"), unless the
+    # apostrophe closes a quote that the token also opens ('books').
+    lead = token[: len(token) - len(token.lstrip(_EDGE_PUNCT))]
+    tail = token[len(token.rstrip(_EDGE_PUNCT)) :]
+    if tail.startswith("'") and "'" not in lead and core[-1:].casefold() == "s":
+        core += "'"
+    return core.casefold()
 
 
 def _merge(segments: list[tuple[str, str]]) -> list[dict[str, str]]:

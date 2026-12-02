@@ -105,7 +105,7 @@ class SettingsScreen extends ConsumerWidget {
               ),
               ListRow(
                 icon: CupertinoIcons.globe,
-                title: l.explanationsIn,
+                title: l.explanationsLanguage,
                 value: languageByCode(user.nativeLanguage).nativeName,
                 chevron: true,
                 onTap: () async {

@@ -1,5 +1,5 @@
 from app.ai import LLMCorrection, LLMEdit
-from app.diff import count_words, word_segments
+from app.diff import count_words, has_changes, word_segments
 from app.tutoring import build_correction
 from tests.conftest import SAMPLE, SAMPLE_CORRECTION, SAMPLE_FIXED
 
@@ -112,7 +112,8 @@ def test_prompts_follow_native_language() -> None:
     en = Learner("Sam", "en", "beginner", ["travel"])
 
     ru_reply, en_reply = reply_instructions(ru, "travel"), reply_instructions(en, "travel")
-    assert "sentence in Russian that explains WHY" in ru_reply
+    assert "sentence in Russian (address the learner politely as «вы»" in ru_reply
+    assert "«вы»" not in en_reply
     assert "sentence in simple, plain English that explains WHY" in en_reply
     assert "ideas: exactly 2 short ideas in Russian" in ru_reply
     assert "ideas: exactly 2 short ideas in English" in en_reply
@@ -121,3 +122,10 @@ def test_prompts_follow_native_language() -> None:
     assert 'translation — an empty string ""' in opening_instructions(en, None, first_ever=True, avoid_questions=[])
     assert "short synonym or a very simple explanation in plain English" in word_instructions(en)
     assert "best Russian translation" in word_instructions(ru)
+
+
+def test_possessive_apostrophe_is_a_mistake_but_quotes_are_not() -> None:
+    assert has_changes(word_segments("The students books are here", "The students' books are here"))
+    assert has_changes(word_segments("My parents house", "My parents’ house"))
+    assert not has_changes(word_segments("I said 'books' twice", "I said books twice"))
+    assert not has_changes(word_segments("It's James' car", "It's James' car"))

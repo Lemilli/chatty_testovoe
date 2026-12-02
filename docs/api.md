@@ -54,7 +54,7 @@ The contract between the iOS app (`app/`) and the backend (`backend/`). Interact
 ```
 User {
   name: str,                      // 1..40 chars
-  native_language: str,           // "ru" or "en" in the app (any ISO 639-1 code is accepted). Used for rules, translations and hint ideas; see "Native language" below.
+  native_language: str,           // "ru" or "en" in the app (any two-letter ISO 639-1 code is accepted). Used for rules, translations and hint ideas; see "Native language" below.
   level: "beginner" | "intermediate" | "upper_intermediate" | "advanced",
   interests: [topic_id],
   settings: {autoplay: bool, speech_rate: "slow" | "normal" | "fast"},   // defaults: true, "normal"
@@ -114,7 +114,7 @@ SendMessage {
 
 The response holds both messages. One AI call checks the learner's message and writes Chatty's reply, with its translation and hint, so Explain, Translate and "What to say?" open with no extra request. It takes about 2–6 s.
 
-**Idempotency and retries.** Sending the same `client_id` again in the same conversation returns the already stored pair. No new AI call is made and nothing is duplicated. On `502` nothing is stored, so "Not sent · Retry" can resend the same body. The model sees the last 20 messages of the conversation.
+**Idempotency and retries.** Sending the same `client_id` again in the same conversation returns the already stored pair. No new AI call is made and nothing is duplicated — also when the retry arrives while the first request is still waiting for the model: it waits for that request and returns its pair. The model can take up to ~90 s (45 s timeout + one retry), so clients should wait at least that long before giving up (the app waits 100 s). On `502` nothing is stored, so "Not sent · Retry" can resend the same body. The model sees the last 20 messages of the conversation.
 
 Every key is always present. Keys that don't apply to a role are `null`, and `quick_replies` and `follow_ups` are `[]`.
 
@@ -217,4 +217,4 @@ WordCard {
 SavedWord = WordCard + {id, context: str, created_at}
 ```
 
-`POST /v1/words/lookup` sends `word` (surrounding punctuation is ignored) and `context` (the sentence it was tapped in) and makes one AI call. `POST /v1/words` saves the card: send it back as received plus `context`. Saving the same word again (case-insensitive) returns the existing entry with `200`.
+`POST /v1/words/lookup` sends `word` (surrounding punctuation is ignored) and `context` (the sentence it was tapped in) and makes one AI call. `POST /v1/words` saves the card: send it back as received plus `context`. Saving the same word again (case-insensitive, Unicode-normalised, surrounding punctuation ignored) returns the existing entry with `200`. A `word` without letters gets `422`, as in lookup. Field limits: `word` 60, `ipa` 100, `part_of_speech` 60, `translation` 300, `definition`/`example`/`note` 600, `context` 1000 characters.

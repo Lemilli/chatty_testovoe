@@ -100,6 +100,10 @@ class AppleSpeechInput implements SpeechInput {
   Completer<void>? _stopped;
   bool _doneSent = false;
 
+  /// Bumped by every start() and cancel(): a start that was cancelled while it waited for the
+  /// audio engine must not retry and reopen the mic.
+  int _generation = 0;
+
   @override
   Future<MicAccess> access() async {
     try {
@@ -190,8 +194,10 @@ class AppleSpeechInput implements SpeechInput {
     }
     _sink = onEvent;
     _doneSent = false;
+    final generation = ++_generation;
 
     for (var attempt = 0; attempt < 2; attempt++) {
+      if (generation != _generation) return; // cancelled meanwhile
       _listening = Completer();
       try {
         await _speech.listen(
@@ -217,7 +223,7 @@ class AppleSpeechInput implements SpeechInput {
       final started = await _listening!.future
           .then((_) => true)
           .timeout(const Duration(milliseconds: 2500), onTimeout: () => false);
-      if (started) return;
+      if (started || generation != _generation) return;
       await _speech.cancel();
       await Future<void>.delayed(const Duration(milliseconds: 350));
       _doneSent = false;
@@ -233,7 +239,10 @@ class AppleSpeechInput implements SpeechInput {
   Future<void> stop() => _speech.stop();
 
   @override
-  Future<void> cancel() => _speech.cancel();
+  Future<void> cancel() {
+    _generation++;
+    return _speech.cancel();
+  }
 }
 
 final speechInputProvider = Provider<SpeechInput>((ref) => AppleSpeechInput());
@@ -280,6 +289,9 @@ class VoiceRecorder extends ChangeNotifier {
     }
     if (session != _session) return;
     await _input.start((e) => _onEvent(session, e));
+    // The screen closed while the recognizer was starting: make sure the mic is off.
+    // (✕ already cancelled the input itself, and a new recording may have started since.)
+    if (_disposed) await _input.cancel();
   }
 
   void _onEvent(int session, VoiceEvent e) {
@@ -335,7 +347,7 @@ class VoiceRecorder extends ChangeNotifier {
   }
 
   void _finish() {
-    if (phase == RecordingPhase.idle) return;
+    if (phase == RecordingPhase.idle || _disposed) return;
     final text = transcript.trim();
     _reset();
     if (!(_finished?.isCompleted ?? true)) _finished!.complete();
@@ -371,6 +383,7 @@ class VoiceRecorder extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _session++; // a start() still awaiting the recognizer gives up instead of opening the mic
     _timer?.cancel();
     if (phase != RecordingPhase.idle) _input.cancel();
     super.dispose();

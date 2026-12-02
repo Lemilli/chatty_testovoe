@@ -31,8 +31,9 @@ class ChattyApi {
         BaseOptions(
           baseUrl: apiBaseUrl,
           connectTimeout: const Duration(seconds: 8),
-          // Generating a reply (correction + answer + hint) can take a while on a slow network.
-          receiveTimeout: const Duration(seconds: 60),
+          // A reply (correction + answer + hint) can take the server up to ~90 s: a 45 s model timeout
+          // plus one retry. Giving up sooner would make Retry pay for a second model call.
+          receiveTimeout: const Duration(seconds: 100),
           headers: {'X-Device-Id': deviceId, 'X-Timezone': timezone},
         ),
       );
@@ -45,6 +46,12 @@ class ChattyApi {
       return parse(res.data);
     } on DioException catch (e) {
       throw _map(e);
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      // Not our JSON: a captive-portal page, a proxy error, a field of an unexpected type.
+      // Surface it as an ordinary failure so screens show an error instead of spinning forever.
+      throw ApiException('Unexpected response: $e');
     }
   }
 

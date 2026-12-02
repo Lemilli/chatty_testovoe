@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import unicodedata
+
 from bson import ObjectId
 from fastapi import APIRouter, Response, status
 from pymongo import DESCENDING
@@ -8,7 +10,6 @@ from pymongo.errors import DuplicateKeyError
 from ..ai import AIUnavailableError
 from ..db import parse_object_id, utcnow
 from ..deps import AIDep, CallerDep, DbDep, load_user
-from ..diff import count_words
 from ..errors import APIError, ai_unavailable, not_found
 from ..schemas import SavedWord, SaveWord, WordCard, WordLookup
 from ..tutoring import learner_from
@@ -16,32 +17,44 @@ from ..views import word_view
 
 router = APIRouter(prefix="/v1/words", tags=["words"])
 
-_EDGE = "\"'`.,!?;:()[]{}<>«»“”‘’…—–-*"
+_EDGE = "\"'`.,!?;:()[]{}<>«»“”‘’…—–-*_"
+
+
+def _has_letters(text: str) -> bool:
+    return any(ch.isalpha() for ch in text)
+
+
+def _clip(text: str | None, limit: int) -> str:
+    return " ".join((text or "").split())[:limit]
 
 
 def _word_key(word: str) -> str:
-    return " ".join(word.replace("’", "'").strip(_EDGE).casefold().split())
+    # NFC so that "café" typed two different ways is one saved word.
+    word = unicodedata.normalize("NFC", word).replace("’", "'")
+    return " ".join(word.strip(_EDGE).casefold().split())
 
 
 @router.post("/lookup", response_model=WordCard)
 async def lookup_word(body: WordLookup, caller: CallerDep, db: DbDep, ai: AIDep) -> WordCard:
     """Dictionary card for a word tapped in a tutor message, explained in its context."""
     word = body.word.strip(_EDGE)
-    if not count_words(word):
+    if not _has_letters(word):
         raise APIError(422, "validation_error", "word: must contain letters.")
     user = await load_user(db, caller)
     try:
         card = await ai.word_card(learner_from(user, None), word, body.context)
     except AIUnavailableError:
         raise ai_unavailable() from None
+    # The card's limits must not turn an odd model answer into a 500.
+    lemma = card.word.strip()
     return WordCard(
-        word=card.word.strip() or word,
-        ipa=card.ipa.strip(),
-        part_of_speech=card.part_of_speech.strip(),
-        translation=card.translation.strip(),
-        definition=card.definition.strip(),
-        example=card.example.strip(),
-        note=(card.note or "").strip() or None,
+        word=lemma if 0 < len(lemma) <= 60 else word,
+        ipa=_clip(card.ipa, 100),
+        part_of_speech=_clip(card.part_of_speech, 60),
+        translation=_clip(card.translation, 300),
+        definition=_clip(card.definition, 600),
+        example=_clip(card.example, 600),
+        note=_clip(card.note, 600) or None,
     )
 
 
@@ -61,7 +74,7 @@ async def list_words(caller: CallerDep, db: DbDep) -> list[SavedWord]:
 )
 async def save_word(body: SaveWord, caller: CallerDep, db: DbDep, response: Response) -> SavedWord:
     key = _word_key(body.word)
-    if not key:
+    if not _has_letters(key):  # same rule as lookup: "_", "@@@" or "123" are not words
         raise APIError(422, "validation_error", "word: must contain letters.")
     doc = {
         "_id": ObjectId(),

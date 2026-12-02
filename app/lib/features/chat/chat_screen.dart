@@ -22,6 +22,9 @@ import 'bubbles.dart';
 import 'chat_controller.dart';
 import 'sheets.dart';
 
+/// The server's limit for one message (in Unicode code points, as Python counts them).
+const maxMessageLength = 1000;
+
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key, this.conversationId, this.topicId});
 
@@ -45,7 +48,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   final _translated = <String>{};
-  final _composerKey = GlobalKey();
+  final _composerKey = GlobalKey<_ComposerState>();
 
   void _toast(String message) => showToast(context, message, above: _composerKey.currentContext?.size?.height ?? 0);
   bool _fromVoice = false;
@@ -70,7 +73,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _load() async {
     final opening = await _chat.load();
-    if (opening != null) _autoplay(opening);
+    if (opening != null && mounted) _autoplay(opening);
   }
 
   @override
@@ -83,6 +86,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _autoplay(Message m) {
+    // Not after leaving the chat, and not over the learner's own voice while they dictate.
+    if (!mounted || (_composerKey.currentState?.recording ?? false)) return;
     final u = _user;
     if (u != null && u.settings.autoplay) _tts.speak(m.id, m.text, u.settings.speechRate);
   }
@@ -92,20 +97,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (text.isEmpty || !_chat.canSend) return;
     HapticFeedback.lightImpact();
     final mode = input ?? (_fromVoice ? 'voice' : 'text');
-    _text.clear();
-    setState(() => _fromVoice = false);
+    if (input == null) {
+      // Sent from the field. A tapped quick reply leaves a half-typed draft alone.
+      _text.clear();
+      setState(() => _fromVoice = false);
+    }
     _jumpToBottom();
     final r = await _chat.send(text, input: mode);
     _handleResult(r);
   }
 
   void _handleResult(({Message? reply, Object? error}) r) {
+    if (!mounted) return; // the reply arrived after the learner left the chat
     if (r.reply != null && computeMilestones(_chat.messages).containsKey(r.reply!.id)) {
       HapticFeedback.mediumImpact(); // a milestone card just appeared
     }
     if (r.reply != null) {
       _autoplay(r.reply!);
-    } else if (r.error != null && !_chat.offline && mounted) {
+    } else if (r.error != null && !_chat.offline) {
       _toast(context.s.error(r.error!));
     }
   }
@@ -114,13 +123,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
   }
 
-  void _insert(String text, {bool replace = false}) {
+  void _insert(String text, {bool replace = false, bool focus = false}) {
+    if (!mounted) return;
     final current = _text.text;
-    final next = replace || current.trim().isEmpty ? text : '${current.trimRight()} $text';
+    var next = replace || current.trim().isEmpty ? text : '${current.trimRight()} $text';
+    // Setting the value directly bypasses the field's maxLength, and the server rejects longer
+    // messages, so a long dictation would otherwise fail on every retry.
+    if (next.runes.length > maxMessageLength) next = String.fromCharCodes(next.runes.take(maxMessageLength));
     _text.value = TextEditingValue(
       text: next,
       selection: TextSelection.collapsed(offset: next.length),
     );
+    if (focus) _composerKey.currentState?.focus();
   }
 
   void _openExplain(Message m) {
@@ -139,7 +153,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     showChattySheet(
       context,
       maxHeightFactor: 0.75,
-      builder: (_) => HintSheet(hint: hint, onInsert: _insert),
+      builder: (_) => HintSheet(
+        hint: hint,
+        onInsert: (t, {replace = false}) => _insert(t, replace: replace, focus: true),
+      ),
     );
   }
 
@@ -184,7 +201,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         await ref.read(profileProvider.notifier).patch(user.copyWith(level: level), {'level': level.id});
         if (mounted) _toast(s.levelChanged(s.levelTitle_(level)));
       } catch (e) {
-        if (mounted) _toast('$e');
+        if (mounted) _toast(s.error(e));
       }
     } else if (action == 'delete') {
       final ok = await showCupertinoDialog<bool>(
@@ -207,7 +224,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         await _chat.deleteConversation();
         if (mounted) Navigator.of(context).pop();
       } catch (e) {
-        if (mounted) _toast('$e');
+        if (mounted) _toast(s.error(e));
       }
     }
   }
@@ -276,6 +293,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 onHint: _openHint,
                 onSend: () => _send(_text.text),
                 onVoiceText: (t) {
+                  if (!mounted) return;
                   _insert(t);
                   setState(() => _fromVoice = true);
                 },
@@ -324,7 +342,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           UserBubble(
             message: m,
             onExplain: () => _openExplain(m),
-            onRetry: () async => _handleResult(await _chat.retry(m)),
+            onRetry: () async {
+              // One request at a time: retrying while another reply is on its way would let the
+              // two finish out of order (and unlock the composer while one is still sending).
+              if (!_chat.canSend) return;
+              _handleResult(await _chat.retry(m));
+            },
             onDiscard: () => _chat.discard(m),
           ),
         ));
@@ -421,7 +444,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final s = context.s;
     final label = d == today
         ? s.today
-        : today.difference(d).inDays == 1
+        : calendarDaysBetween(d, today) == 1
         ? s.yesterday
         : DateFormat.MMMEd(s.localeName).format(t);
     return Padding(
@@ -458,8 +481,9 @@ class _Header extends StatelessWidget {
           ),
           child: SafeArea(
             bottom: false,
-            child: SizedBox(
-              height: 56,
+            // At least 56 pt, taller with large Dynamic Type (a fixed 56 overflowed at 150 %).
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
               child: Row(
                 children: [
                   Semantics(
@@ -478,7 +502,7 @@ class _Header extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Chatty', style: T.headline),
@@ -602,6 +626,19 @@ class _ComposerState extends ConsumerState<_Composer> with WidgetsBindingObserve
 
   bool get _micBlocked => _access == MicAccess.denied || _access == MicAccess.restricted;
 
+  /// When Send was last tapped. The mic button takes Send's place as soon as the field clears,
+  /// so the second tap of a double-tap on Send would otherwise start a recording.
+  DateTime _sentAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get recording => _rec.isActive;
+
+  void focus() => _focus.requestFocus();
+
+  void _onSendTap() {
+    _sentAt = DateTime.now();
+    widget.onSend();
+  }
+
   /// Toasts float above the composer: covering the mic would swallow the next tap on it.
   void _toast(String message) => showToast(context, message, above: context.size?.height ?? 0);
 
@@ -627,6 +664,11 @@ class _ComposerState extends ConsumerState<_Composer> with WidgetsBindingObserve
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _refreshAccess(announce: true);
+    // Gone to the background mid-recording (not `inactive`: the iOS permission prompts cause that):
+    // keep what was said so far, or drop a recording that hadn't started yet.
+    if (state == AppLifecycleState.paused && _rec.isActive) {
+      _rec.phase == RecordingPhase.listening ? _rec.done() : _rec.cancel();
+    }
   }
 
   Future<void> _refreshAccess({bool announce = false}) async {
@@ -675,6 +717,7 @@ class _ComposerState extends ConsumerState<_Composer> with WidgetsBindingObserve
   }
 
   Future<void> _start() async {
+    if (DateTime.now().difference(_sentAt) < const Duration(milliseconds: 700)) return;
     if (_micBlocked) {
       await _explainMic();
       return;
@@ -733,11 +776,19 @@ class _ComposerState extends ConsumerState<_Composer> with WidgetsBindingObserve
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    _rec.transcript.isEmpty
-                        ? (phase == RecordingPhase.listening ? s.startSpeaking : ' ')
-                        : _rec.transcript,
-                    style: T.body.copyWith(color: _rec.transcript.isEmpty ? c.text3 : c.text),
+                  // A minute of speech is many lines: cap the box and keep the newest words in view,
+                  // so Done and ✕ stay on screen (on an iPhone SE they were pushed off it).
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.22),
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Text(
+                        _rec.transcript.isEmpty
+                            ? (phase == RecordingPhase.listening ? s.startSpeaking : ' ')
+                            : _rec.transcript,
+                        style: T.body.copyWith(color: _rec.transcript.isEmpty ? c.text3 : c.text),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -883,7 +934,7 @@ class _ComposerState extends ConsumerState<_Composer> with WidgetsBindingObserve
                         enabled: widget.enabled,
                         minLines: 1,
                         maxLines: 5,
-                        maxLength: 1000,
+                        maxLength: maxMessageLength,
                         textCapitalization: TextCapitalization.sentences,
                         style: T.body.copyWith(height: 22 / 17),
                         decoration: InputDecoration(
@@ -891,6 +942,7 @@ class _ComposerState extends ConsumerState<_Composer> with WidgetsBindingObserve
                           border: InputBorder.none,
                           counterText: '',
                           hintText: s.replyPlaceholder,
+                          hintMaxLines: 1, // a placeholder split over two lines looks like typed text
                           hintStyle: T.body.copyWith(color: c.text3),
                           contentPadding: const EdgeInsets.symmetric(vertical: 9),
                         ),
@@ -905,7 +957,7 @@ class _ComposerState extends ConsumerState<_Composer> with WidgetsBindingObserve
                   button: true,
                   label: s.send,
                   child: GestureDetector(
-                    onTap: widget.canSend ? widget.onSend : null,
+                    onTap: widget.canSend ? _onSendTap : null,
                     child: AnimatedOpacity(
                       duration: const Duration(milliseconds: 150),
                       opacity: widget.canSend ? 1 : 0.45,

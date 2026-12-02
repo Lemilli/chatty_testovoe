@@ -20,12 +20,27 @@ class WordsScreen extends ConsumerStatefulWidget {
 class _WordsScreenState extends ConsumerState<WordsScreen> {
   String _query = '';
 
+  /// Controlled, so the field always shows the query that filters the list.
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.c;
     final s = context.s;
     final words = ref.watch(wordsProvider);
     final all = words.value ?? const <SavedWord>[];
+    // The search field disappears with the last word: forget the query too, or a later
+    // word would be filtered out by a search the learner can no longer see.
+    if (all.isEmpty && words.hasValue && _query.isNotEmpty) {
+      _query = '';
+      _search.clear();
+    }
     final q = _query.trim().toLowerCase();
     final filtered = q.isEmpty
         ? all
@@ -38,7 +53,7 @@ class _WordsScreenState extends ConsumerState<WordsScreen> {
     String bucket(SavedWord w) {
       final d = DateTime(w.createdAt.year, w.createdAt.month, w.createdAt.day);
       if (d == today) return s.today;
-      if (today.difference(d).inDays == 1) return s.yesterday;
+      if (calendarDaysBetween(d, today) == 1) return s.yesterday;
       return s.earlier;
     }
 
@@ -73,6 +88,7 @@ class _WordsScreenState extends ConsumerState<WordsScreen> {
                 if (all.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   CupertinoSearchTextField(
+                    controller: _search,
                     placeholder: s.searchWords,
                     onChanged: (v) => setState(() => _query = v),
                     style: T.body.copyWith(color: c.text),

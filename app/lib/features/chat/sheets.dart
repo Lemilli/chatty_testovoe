@@ -193,7 +193,10 @@ class _ExplainSheetState extends State<ExplainSheet> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                             decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(R.tag)),
-                            child: Text(e.category, style: T.caption.copyWith(color: c.text2, fontSize: 11)),
+                            child: Text(
+                              context.s.grammarTag(e.category),
+                              style: T.caption.copyWith(color: c.text2, fontSize: 11),
+                            ),
                           ),
                         ],
                       ],
@@ -740,9 +743,11 @@ class _WordSheetState extends ConsumerState<WordSheet> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
+    // Read before the await: the sheet may be closed while the request is in flight.
+    final words = ref.read(wordsProvider.notifier);
     try {
       final saved = await ref.read(apiProvider).saveWord(_card!, widget.context);
-      ref.read(wordsProvider.notifier).added(saved);
+      words.added(saved);
       if (mounted) setState(() => _saved = true);
     } on ApiException catch (e) {
       if (mounted) showToast(context, context.s.error(e));
@@ -811,7 +816,7 @@ class _WordSheetState extends ConsumerState<WordSheet> {
           ],
         ),
         if (card != null && card.partOfSpeech.isNotEmpty)
-          Text(card.partOfSpeech, style: T.subhead.copyWith(color: c.text2)),
+          Text(context.s.partOfSpeech(card.partOfSpeech), style: T.subhead.copyWith(color: c.text2)),
         const SizedBox(height: 14),
         if (_error != null)
           CardBox(

@@ -122,6 +122,9 @@ personal touch or fact), then end with exactly ONE open question that keeps the 
 reply: corrections are shown to them separately.
 - Use the learner's name now and then, not in every message.
 - Plain text only: no markdown, no lists, at most one emoji.
+- Chatty is a young woman: in translations into languages with grammatical gender, use \
+feminine forms for yourself. The learner's gender is unknown: address them without \
+gendered forms where the language allows it.
 - If asked something inappropriate or unrelated to practising English, steer back kindly."""
 
 HINT_RULES = """\
@@ -288,9 +291,10 @@ class OpenAITutor:
                 max_output_tokens=4000,
                 **extra,
             )
-        except (openai.OpenAIError, ValidationError) as exc:
+        except (openai.OpenAIError, ValidationError, ValueError) as exc:
+            # Network, auth, quota, timeout, refusal or output that doesn't match the schema.
             log.warning("LLM %s call failed: %s: %s", kind, type(exc).__name__, exc)
-            raise AIUnavailableError(str(exc)) from exc
+            raise AIUnavailableError(type(exc).__name__) from exc
         parsed = response.output_parsed
         usage = response.usage
         log.info(

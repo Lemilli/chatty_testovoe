@@ -17,19 +17,12 @@ fail() {
   exit 1
 }
 
-# --- Файл .env с ключом OpenAI (присылается отдельно) ---
+# --- Файл .env с ключом OpenAI ---
 if [[ ! -f .env ]]; then
-  # Мессенджеры и браузеры часто убирают точку в начале или добавляют .txt.
-  for candidate in env env.txt .env.txt _.env; do
-    if [[ -f "$candidate" ]]; then
-      mv "$candidate" .env
-      echo "• Переименовал ${candidate} в .env"
-      break
-    fi
-  done
+  cp .env.example .env
+  fail "Создал файл .env. Откройте его (open -e .env), впишите ключ OpenAI после OPENAI_API_KEY= и запустите ещё раз."
 fi
-[[ -f .env ]] || fail "Нет файла с ключом. Положите присланный .env (или env.txt) в папку проекта, рядом с start.sh, и запустите ещё раз."
-grep -qE '^OPENAI_API_KEY=.+' .env || fail "В .env нет значения OPENAI_API_KEY."
+grep -qE '^OPENAI_API_KEY=.+' .env || fail "В .env нет ключа. Откройте его (open -e .env), впишите ключ OpenAI после OPENAI_API_KEY= и запустите ещё раз."
 
 # --- Инструменты ---
 command -v docker >/dev/null || fail "Не установлен Docker: https://www.docker.com/products/docker-desktop/"

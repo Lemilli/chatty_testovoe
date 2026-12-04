@@ -2,7 +2,7 @@ Required Notice: Copyright (c) 2026 Alibek (https://github.com/Lemilli)
 
 This project is a test assignment. It is licensed under the PolyForm Noncommercial License 1.0.0 below: any commercial use is prohibited.
 
-The Chatty character, its stickers and avatar (`app/assets/`, `docs/references/`) belong to their respective owners. They are not covered by this license and are included only for the test assignment.
+The Chatty character, its stickers and avatar (`app/assets/`) belong to their respective owners. They are not covered by this license and are included only for the test assignment.
 
 ---
 

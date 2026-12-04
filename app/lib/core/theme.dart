@@ -1,7 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-/// Design tokens from the Claude Design file (docs/design/source, `.t-light` / `.t-dark`).
+/// Design tokens for the light and dark themes.
 @immutable
 class ChattyColors extends ThemeExtension<ChattyColors> {
   const ChattyColors({
